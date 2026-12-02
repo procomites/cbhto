@@ -218,6 +218,23 @@ export async function rotaReunioes(id, m, request, env, u) {
       await registrar(env, u, 'encerrou votação', 'reunião', r.id, `${v.titulo}: ${res.resultado}`);
       return json({ ok: true });
     }
+    if (acao === 'voto') {   // voto declarado ao microfone (ou de quem não consegue usar o link), registrado pela mesa
+      if (v.status !== 'aberta') return erro('Esta votação já foi encerrada.');
+      const b = await corpo(request), s = await situacao(env, r), me = s.presentes.find(p => p.chave === texto(b.chave, 200));
+      if (!me) return erro('Presença não encontrada.', 404);
+      if (!me.vota) return erro(`${me.nome} está sem voto nesta reunião. Use "liberar voto" na lista de presentes, se for o caso.`);
+      if (!b.voto) {
+        await env.DB.prepare('DELETE FROM votos WHERE votacao_id = ? AND assento = ?').bind(v.id, me.assento).run();
+        await registrar(env, u, 'apagou voto', 'reunião', r.id, `${me.nome} – ${v.titulo}`);
+        return json({ ok: true });
+      }
+      if (!VOTOS[b.voto]) return erro('Voto inválido.');
+      await env.DB.prepare(`INSERT INTO votos (votacao_id, assento, chave, nome, voto, quando, por) VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(votacao_id, assento) DO UPDATE SET chave=excluded.chave, nome=excluded.nome, voto=excluded.voto, quando=excluded.quando, por=excluded.por`)
+        .bind(v.id, me.assento, me.chave, me.nome, b.voto, agora(), u.email).run();
+      await registrar(env, u, 'registrou voto pela mesa', 'reunião', r.id, `${me.nome}: ${VOTOS[b.voto]} – ${v.titulo}`);
+      return json({ ok: true });
+    }
     if (acao === 'cancelar') {
       await env.DB.batch([env.DB.prepare('DELETE FROM votos WHERE votacao_id = ?').bind(v.id), env.DB.prepare('DELETE FROM votacoes WHERE id = ?').bind(v.id)]);
       await registrar(env, u, 'cancelou votação', 'reunião', r.id, v.titulo);
@@ -412,15 +429,16 @@ function semVoto(me) {
 function apurar(favor, contra) { return favor > contra ? 'Aprovado' : favor < contra ? 'Rejeitado' : 'Empate'; }
 
 export async function votacoesDa(env, reuniaoId, s) {
-  const [vs, vt] = await env.DB.batch([
+  const [vs, vt, lv] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM votacoes WHERE reuniao_id = ? ORDER BY ordem').bind(reuniaoId),
-    env.DB.prepare('SELECT v.votacao_id, v.voto, COUNT(*) n FROM votos v JOIN votacoes x ON x.id = v.votacao_id WHERE x.reuniao_id = ? GROUP BY v.votacao_id, v.voto').bind(reuniaoId)
+    env.DB.prepare('SELECT v.votacao_id, v.voto, COUNT(*) n FROM votos v JOIN votacoes x ON x.id = v.votacao_id WHERE x.reuniao_id = ? GROUP BY v.votacao_id, v.voto').bind(reuniaoId),
+    env.DB.prepare("SELECT v.votacao_id, v.assento, v.chave, v.voto, v.por FROM votos v JOIN votacoes x ON x.id = v.votacao_id WHERE x.reuniao_id = ? AND x.status = 'aberta'").bind(reuniaoId)
   ]);
   return vs.results.map(v => {
     if (v.status === 'encerrada' && v.resultado) return Object.assign({ id: v.id, ordem: v.ordem, titulo: v.titulo, status: v.status, encerrada_em: v.encerrada_em }, JSON.parse(v.resultado));
     const c = k => (vt.results.find(x => x.votacao_id === v.id && x.voto === k) || { n: 0 }).n;
     const favor = c('favor'), contra = c('contra'), abstencao = c('abstencao');
-    return { id: v.id, ordem: v.ordem, titulo: v.titulo, status: v.status, favor, contra, abstencao, aptos: s ? s.comVoto : null, resultado: apurar(favor, contra) };
+    return { votos: lv.results.filter(x => x.votacao_id === v.id).map(x => ({ assento: x.assento, chave: x.chave, voto: x.voto, mesa: !!x.por })), id: v.id, ordem: v.ordem, titulo: v.titulo, status: v.status, favor, contra, abstencao, aptos: s ? s.comVoto : null, resultado: apurar(favor, contra) };
   });
 }
 
@@ -445,7 +463,7 @@ export async function votar(env, s, votacaoId, voto) {
   const sit = await situacao(env, r), me = sit.presentes.find(p => p.chave === s.email);
   const motivo = semVoto(me); if (motivo) throw new Error(motivo);
   await env.DB.prepare(`INSERT INTO votos (votacao_id, assento, chave, nome, voto, quando) VALUES (?,?,?,?,?,?)
-    ON CONFLICT(votacao_id, assento) DO UPDATE SET chave=excluded.chave, nome=excluded.nome, voto=excluded.voto, quando=excluded.quando`)
+    ON CONFLICT(votacao_id, assento) DO UPDATE SET chave=excluded.chave, nome=excluded.nome, voto=excluded.voto, quando=excluded.quando, por=NULL`)
     .bind(v.id, me.assento, s.email, me.nome, voto, agora()).run();
   return votacaoParaMim(env, r.id, s.email);
 }

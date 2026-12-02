@@ -188,6 +188,13 @@
       if (a === 'manual') return formManual(r, d, post);
       if (a === 'convidado') return formConvidado(post);
     });
+    const det = el.querySelector('details.votantes'); if (det) det.ontoggle = () => { DET_VOTO = det.open; };
+    el.querySelectorAll('button[data-votar]').forEach(b => b.onclick = () => {
+      const ch = b.closest('.vt-linha').dataset.chave, p = d.presentes.find(x => x.chave === ch);
+      const desfaz = b.classList.contains('marcado'), voto = desfaz ? '' : b.dataset.votar;
+      el.querySelectorAll('button[data-votar]').forEach(x => x.disabled = true);
+      post('votacao/' + b.dataset.v + '/voto', { chave: ch, voto }, desfaz ? `Voto de ${p.nome} apagado.` : `Voto de ${p.nome}: ${b.textContent}.`);
+    });
     el.querySelectorAll('button[data-voto]').forEach(b => b.onclick = () => {
       const ch = b.closest('tr').dataset.chave, p = d.presentes.find(x => x.chave === ch), v = b.dataset.voto;
       const msg = v === 'sim' ? `Liberar o voto de ${p.nome}?` : v === 'nao' ? `Tirar o voto de ${p.nome}? A vaga passa para o suplente presente, se houver.` : `Voltar ${p.nome} à regra automática (titular vota; suplente só na falta do titular)?`;
@@ -214,11 +221,25 @@
     return `<div class="verif-box"><h2 class="sec" style="margin-top:0">Votações</h2>
       ${atual ? `<div class="votacao-atual"><span class="meta">Em votação · item ${atual.ordem}</span><h3>${esc(atual.titulo)}</h3>${barraVotos(atual)}
         <p class="meta">${atual.favor + atual.contra + atual.abstencao} de ${atual.aptos} cadeira(s) com voto já votaram. Os membros votam no mesmo link da reunião.</p>
+        ${listaVoto(d, atual)}
         <div class="barra" style="margin:8px 0 0"><button class="btn vermelho" data-b="fim-votacao" data-v="${esc(atual.id)}">Encerrar votação</button><button class="btn linha peq" data-b="anular-votacao" data-v="${esc(atual.id)}">Cancelar votação</button></div></div>`
         : aberta ? '<button class="btn" data-b="votar">Colocar um ponto em votação</button>' : ''}
       ${feitas.length ? `<ol class="verifs" style="margin-top:12px">${feitas.map(v => `<li><b>${esc(v.titulo)}</b>: <span class="${v.resultado === 'Aprovado' ? 'ok' : 'nao'}">${esc(v.resultado)}</span> – ${v.favor} a favor, ${v.contra} contra, ${v.abstencao} abstenção(ões)</li>`).join('')}</ol>` : ''}
     </div>`;
   }
+  // quem tem voto e como votou; a mesa registra o voto de quem fala ao microfone ou não consegue usar o link
+  function listaVoto(d, v) {
+    const { esc } = P(), porAssento = {}; (v.votos || []).forEach(x => porAssento[x.assento] = x);
+    const quem = d.presentes.filter(p => p.vota).sort((a, b) => !!porAssento[a.assento] - !!porAssento[b.assento] || a.nome.localeCompare(b.nome));
+    if (!quem.length) return '';
+    const R = { favor: 'A favor', contra: 'Contra', abstencao: 'Abstenção' };
+    return `<details class="votantes" ${DET_VOTO ? 'open' : ''}><summary>Registrar voto pela mesa <span class="meta">(${quem.filter(p => !porAssento[p.assento]).length} ainda sem voto)</span></summary>
+      <p class="meta">Para quem declara o voto ao microfone ou não consegue votar pelo link. Clique no voto ao lado do nome; clique de novo para desfazer.</p>
+      <div class="vt-lista">${quem.map(p => { const x = porAssento[p.assento];
+        return `<div class="vt-linha" data-chave="${esc(p.chave)}"><div><b>${esc(p.nome)}</b><div class="meta">${esc(p.instituicao || p.entidade || '')}${x ? ` · ${x.mesa ? 'registrado pela mesa' : 'votou pelo link'}` : ''}</div></div>
+          <div class="vt-bts">${Object.entries(R).map(([k, t]) => `<button class="vt-b ${k}${x && x.voto === k ? ' marcado' : ''}" data-votar="${k}" data-v="${esc(v.id)}">${t}</button>`).join('')}</div></div>`; }).join('')}</div></details>`;
+  }
+  let DET_VOTO = true;
   function formVotacao(r, post) {
     const { $, aviso, fecharModal } = P();
     modalSimples('Colocar em votação', `<p class="meta" style="margin-top:-6px">Os membros com direito a voto votam pelo celular, no link da reunião: A favor, Contra ou Abstenção. O resultado aparece ao vivo na tela projetada.</p>

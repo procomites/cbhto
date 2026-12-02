@@ -64,7 +64,7 @@ export async function preparar(env) {
       autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`)
   ]);
   // colunas acrescentadas depois da criação da tabela (o erro "coluna já existe" é esperado)
-  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT', 'ALTER TABLE presencas ADD COLUMN voto_manual TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
+  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT', 'ALTER TABLE presencas ADD COLUMN voto_manual TEXT', 'ALTER TABLE votos ADD COLUMN por TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
   pronto = true;
 }
 export const agora = () => new Date().toISOString();

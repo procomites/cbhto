@@ -170,3 +170,11 @@ td .meta{font-size:.85rem}
 .votos-res .bf{background:var(--verde)}.votos-res .bc{background:var(--vermelho)}.votos-res .ba{background:#8a94a6}
 
 .link-voto{background:none;border:0;padding:2px 0;color:#0b5cad;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}
+.votantes{margin-top:12px;border-top:1px solid #dfe5ee;padding-top:10px}
+.votantes summary{cursor:pointer;font-weight:700;color:#023971}
+.vt-lista{display:grid;gap:6px;margin-top:8px}
+.vt-linha{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 10px;background:#f5f8fc;border-radius:10px;flex-wrap:wrap}
+.vt-bts{display:flex;gap:6px}
+.vt-b{font:inherit;font-size:13px;font-weight:700;border:1.5px solid #c9d3e1;background:#fff;color:#33405a;border-radius:99px;padding:5px 12px;cursor:pointer}
+.vt-b.favor.marcado{background:#1b8a4a;border-color:#1b8a4a;color:#fff}.vt-b.contra.marcado{background:#c0392b;border-color:#c0392b;color:#fff}.vt-b.abstencao.marcado{background:#6b7588;border-color:#6b7588;color:#fff}
+.vt-b:disabled{opacity:.5}
