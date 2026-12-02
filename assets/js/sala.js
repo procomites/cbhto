@@ -6,7 +6,7 @@
   const COMITES = window.COMITES || [];
   const porId = {}; COMITES.forEach(c => porId[c.id] = c);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
-  const sigla = id => (porId[id] || {}).sigla || id;
+  const sigla = id => id === 'cbhto' ? 'CBHTO' : (porId[id] || {}).sigla || id;
   let EST = null;
 
   async function api(rota, corpo) {
@@ -80,7 +80,7 @@
           <h3>${esc(r.titulo)}</h3>
           <p class="ajuda">${esc(diaSemana(r.data))}, ${fmtData(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''}</p>
           ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Link da reunião on-line</a></p>` : ''}
-          ${r.pauta ? `<details><summary>Pauta</summary><div class="pauta">${esc(r.pauta).replace(/\n/g, '<br>')}</div></details>` : ''}
+          ${r.pauta ? `<details><summary>Pauta</summary><div class="pauta">${/<[a-z][\s\S]*>/i.test(r.pauta) ? r.pauta : esc(r.pauta).replace(/\n/g, '<br>')}</div></details>` : ''}
           ${r.presente ? '<p class="presente">✔ Presença registrada</p>' : `<div class="botoes rsvp"><span>Vai participar?</span>
             <button class="btn btn-sm ${r.resposta === 'sim' ? 'btn-azul' : 'btn-linha'}" data-resp="sim" aria-pressed="${r.resposta === 'sim'}">Vou participar</button>
             <button class="btn btn-sm ${r.resposta === 'nao' ? 'btn-azul' : 'btn-linha'}" data-resp="nao" aria-pressed="${r.resposta === 'nao'}">Não poderei</button></div>

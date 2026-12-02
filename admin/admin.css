@@ -156,3 +156,4 @@ td .meta{font-size:.85rem}
 .lista-curta{padding:12px 16px;max-height:320px;overflow:auto}
 .lista-curta>div{padding:4px 0}
 .marcar{display:flex;gap:8px;align-items:center;font-weight:600;color:var(--marinho)}
+.so-cel{display:none}@media (max-width:760px){.so-cel{display:inline;color:var(--suave)}}

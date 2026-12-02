@@ -42,3 +42,4 @@
 .sala .rsvp{margin-top:10px}.sala .rsvp span{font-weight:600;color:var(--marinho)}
 .sala .presente{color:#1b6e3a;font-weight:700}
 @media (max-width:640px){.sala .duas{grid-template-columns:1fr}.sala .cartao-sala{padding:18px}}
+.sala .pauta p{margin:0 0 8px}.sala .pauta ol,.sala .pauta ul{margin:0 0 8px;padding-left:22px}.sala .pauta table{border-collapse:collapse;max-width:100%}.sala .pauta td,.sala .pauta th{border:1px solid var(--borda);padding:4px 8px}

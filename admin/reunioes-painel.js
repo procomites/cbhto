@@ -12,14 +12,16 @@
   const hora = iso => iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
   let COMITE = null, TIMER = null;
   const parar = () => { clearTimeout(TIMER); TIMER = null; };
+  const siglaDe = id => id === 'cbhto' ? 'CBHTO' : (P().porId[id] || {}).sigla || '';
 
   async function telaReunioes() {
     parar();
     const { $, esc, admin, EU, COMITES, porId } = P(), tela = $('#tela');
-    if (!COMITE) COMITE = admin() ? COMITES[0].id : EU.comite;
+    if (!COMITE) COMITE = admin() ? 'todos' : EU.comite;
+    const op = (v, t) => `<option value="${v}" ${v === COMITE ? 'selected' : ''}>${t}</option>`;
     tela.innerHTML = `<h1>Reuniões</h1>
       <p class="sub">Agende as reuniões, envie o link para os membros confirmarem presença e, no dia, projete o QR Code para registrar quem chegou. O quórum é calculado na hora.</p>
-      <div class="barra">${admin() ? `<select id="rn-comite" aria-label="Comitê">${COMITES.map(c => `<option value="${c.id}" ${c.id === COMITE ? 'selected' : ''}>${c.sigla} – ${esc(c.curto || c.nome)}</option>`).join('')}</select>` : `<b>${esc((porId[COMITE] || {}).sigla || '')}</b>`}
+      <div class="barra">${admin() ? `<select id="rn-comite" aria-label="Comitê">${op('todos', 'Todos os comitês')}${op('cbhto', 'CBHTO – reunião conjunta dos comitês')}<optgroup label="Comitês">${COMITES.map(c => op(c.id, `${c.sigla} – ${esc(c.curto || c.nome)}`)).join('')}</optgroup></select>` : `<b>${esc((porId[COMITE] || {}).sigla || '')}</b>`}
         <span class="espaco"></span><button class="btn" id="rn-nova">+ Nova reunião</button></div>
       <div id="rn-lista"><div class="cartao"><div class="vazio">Carregando…</div></div></div>`;
     if ($('#rn-comite')) $('#rn-comite').onchange = e => { COMITE = e.target.value; carregar(); };
@@ -35,8 +37,8 @@
       $('#rn-lista').innerHTML = !l.length ? '<div class="cartao"><div class="vazio">Nenhuma reunião cadastrada. Use “+ Nova reunião”.</div></div>' :
         `<div class="cartao"><table class="responsiva"><thead><tr><th>Data</th><th>Reunião</th><th>Situação</th><th>Confirmaram</th><th>Presentes</th><th></th></tr></thead><tbody>
         ${l.map(r => `<tr data-id="${esc(r.id)}"><td><b>${fmt(r.data)}</b><div class="meta">${esc(r.hora || '')}</div></td>
-          <td><b>${esc(r.titulo)}</b><div class="meta">${esc(r.tipo || '')}${r.local ? ' · ' + esc(r.local) : ''}</div></td>
-          <td><span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></td><td>${r.confirmados}</td><td>${r.presentes}</td>
+          <td>${COMITE === 'todos' ? P().chip(r.comite) + ' ' : ''}<b>${esc(r.titulo)}</b><div class="meta">${esc(r.tipo || '')}${r.local ? ' · ' + esc(r.local) : ''}</div></td>
+          <td><span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></td><td><span class="so-cel">Confirmaram: </span>${r.confirmados}</td><td><span class="so-cel">Presentes: </span>${r.presentes}</td>
           <td class="acoes">${r.status === 'cancelada' ? '' : `<button class="btn peq ${r.status === 'agendada' ? 'linha' : 'verde'}" data-a="painel">${r.status === 'agendada' ? 'Dia da reunião' : 'Presença e quórum'}</button>`}
             <button class="btn peq linha" data-a="link">Copiar convite</button><button class="btn peq linha" data-a="editar">Editar</button>
             ${r.presentes ? (r.status !== 'cancelada' && r.status !== 'encerrada' ? '<button class="btn peq linha" data-a="cancelar">Cancelar</button>' : '') : '<button class="btn peq linha" data-a="excluir">Excluir</button>'}</td></tr>`).join('')}</tbody></table></div>`;
@@ -45,7 +47,7 @@
   }
 
   function convite(r) {
-    const s = (P().porId[r.comite] || {}).sigla || '';
+    const s = siglaDe(r.comite);
     return `${s} – ${r.titulo}\n${fmt(r.data)}${r.hora ? ' às ' + r.hora : ''}${r.local ? ' – ' + r.local : ''}\n\nConfirme a sua presença na Sala de Reuniões:\n${location.origin}/sala?r=${r.id}`;
   }
   async function acao(a, r) {
@@ -67,7 +69,10 @@
     const { $, esc, api, aviso, fecharModal } = P(), novo = !r; r = r || { tipo: 'Ordinária', convocacao: '1' };
     document.body.style.overflow = 'hidden';
     const fundo = document.createElement('div'); fundo.className = 'fundo-modal';
-    fundo.innerHTML = `<div class="modal"><h2>${novo ? 'Nova reunião' : 'Editar reunião'}</h2>
+    const escolher = novo && COMITE === 'todos';
+    fundo.innerHTML = `<div class="modal"><h2>${novo ? 'Nova reunião' : 'Editar reunião'}${!escolher ? ' – ' + esc(siglaDe(novo ? COMITE : r.comite)) : ''}</h2>
+      ${escolher ? `<div class="campo"><label for="rn-com">Comitê</label><select id="rn-com"><option value="">Escolha…</option><option value="cbhto">CBHTO – reunião conjunta dos comitês</option>${P().COMITES.map(c => `<option value="${c.id}">${c.sigla} – ${esc(c.curto || c.nome)}</option>`).join('')}</select></div>` : ''}
+      ${(novo ? COMITE : r.comite) === 'cbhto' ? '<div class="aviso-box">Reunião conjunta: os membros de todos os comitês podem confirmar e registrar presença. O quórum conta os comitês representados (ao menos um membro presente).</div>' : ''}
       <div class="campo"><label for="rn-titulo">Nome da reunião</label><input type="text" id="rn-titulo" maxlength="160" value="${esc(r.titulo || '')}" placeholder="Ex.: 4ª Reunião Ordinária de 2026"></div>
       <div class="linha2"><div class="campo"><label for="rn-tipo">Tipo</label><select id="rn-tipo">${TIPOS.map(t => `<option ${r.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
         <div class="campo"><label for="rn-conv">Convocação</label><select id="rn-conv"><option value="1" ${r.convocacao !== '2' ? 'selected' : ''}>Primeira convocação</option><option value="2" ${r.convocacao === '2' ? 'selected' : ''}>Segunda convocação</option></select></div></div>
@@ -75,19 +80,24 @@
         <div class="campo"><label for="rn-hora">Horário</label><input type="time" id="rn-hora" value="${esc(r.hora || '')}"></div></div>
       <div class="campo"><label for="rn-local">Local</label><input type="text" id="rn-local" maxlength="200" value="${esc(r.local || '')}" placeholder="Ex.: Auditório da Prefeitura de Porto Nacional"></div>
       <div class="campo"><label for="rn-link">Link da reunião on-line (opcional)</label><input type="url" id="rn-link" maxlength="600" value="${esc(r.link || '')}" placeholder="https://meet.google.com/…"></div>
-      <div class="campo"><label for="rn-pauta">Pauta</label><textarea id="rn-pauta" rows="6" maxlength="4000" placeholder="1. Abertura e verificação do quórum&#10;2. Leitura e aprovação da ata anterior&#10;3. …">${esc(r.pauta || '')}</textarea></div>
-      <div class="campo"><label for="rn-quorum">Quórum mínimo (cadeiras com voto)</label><input type="number" id="rn-quorum" min="1" max="199" value="${esc(r.quorum || '')}" placeholder="Em branco: maioria absoluta das cadeiras">
-        <div class="ajuda">Deixe em branco para usar a maioria absoluta (metade das cadeiras mais uma). Informe outro número se o regimento ou a segunda convocação pedir.</div></div>
+      <div class="campo"><label for="rn-pauta">Pauta</label><textarea id="rn-pauta"></textarea><div class="ajuda">Pode colar a pauta direto do Word: a formatação é limpa.</div></div>
+      <div class="campo"><label for="rn-quorum">Quórum mínimo</label><input type="number" id="rn-quorum" min="1" max="199" value="${esc(r.quorum || '')}" placeholder="Em branco: maioria absoluta">
+        <div class="ajuda">Número de cadeiras com voto (ou de comitês, na reunião conjunta). Em branco, vale a maioria absoluta: metade mais um. Informe outro número se o regimento ou a segunda convocação pedir.</div></div>
       ${novo ? `<label class="marcar"><input type="checkbox" id="rn-agenda" checked> Publicar também na agenda do site${P().admin() ? '' : ' (passa pela aprovação do administrador)'}</label>` : ''}</div>`;
     const rod = document.createElement('div'); rod.className = 'rodape-modal';
     rod.innerHTML = '<button class="btn linha" id="rn-cancelar">Cancelar</button><button class="btn" id="rn-salvar">Salvar</button>';
     document.body.append(fundo, rod);
-    $('#rn-cancelar').onclick = fecharModal;
+    // pauta em texto rico (mesmo editor das notícias); pautas antigas em texto simples viram parágrafos
+    const pautaHtml = !r.pauta ? '' : /<[a-z][\s\S]*>/i.test(r.pauta) ? r.pauta : esc(r.pauta).split(/\n{2,}/).map(p => '<p>' + p.replace(/\n/g, '<br>') + '</p>').join('');
+    let ed = P().criarEditor($('#rn-pauta'), pautaHtml);
+    const fechar = () => { if (ed) { try { ed.destruct(); } catch { } ed = null; } fecharModal(); };
+    $('#rn-cancelar').onclick = fechar;
     $('#rn-salvar').onclick = async () => {
       const v = id => $('#' + id).value.trim();
-      const b = { comite: COMITE, titulo: v('rn-titulo'), tipo: v('rn-tipo'), convocacao: v('rn-conv'), data: v('rn-data'), hora: v('rn-hora'), local: v('rn-local'), link: v('rn-link'), pauta: $('#rn-pauta').value, quorum: v('rn-quorum'), publicarAgenda: novo && $('#rn-agenda').checked };
+      const b = { comite: escolher ? v('rn-com') : COMITE, titulo: v('rn-titulo'), tipo: v('rn-tipo'), convocacao: v('rn-conv'), data: v('rn-data'), hora: v('rn-hora'), local: v('rn-local'), link: v('rn-link'), pauta: ed ? ed.value : $('#rn-pauta').value, quorum: v('rn-quorum'), publicarAgenda: novo && $('#rn-agenda').checked };
+      if (!b.comite) return aviso('Escolha o comitê.', true);
       if (b.link && !/^https:\/\//i.test(b.link)) return aviso('O link precisa começar com https://', true);
-      try { novo ? await api('reunioes', { method: 'POST', body: b }) : await api('reunioes/' + r.id, { method: 'PUT', body: b }); fecharModal(); aviso('Reunião salva.'); carregar(); }
+      try { novo ? await api('reunioes', { method: 'POST', body: b }) : await api('reunioes/' + r.id, { method: 'PUT', body: b }); fechar(); aviso('Reunião salva.'); carregar(); }
       catch (e) { aviso(e.message, true); }
     };
     setTimeout(() => $('#rn-titulo').focus(), 50);
@@ -124,22 +134,22 @@
       <td class="acoes">${r.status !== 'encerrada' ? '<button class="btn peq linha" data-a="tirar">Retirar</button>' : ''}</td></tr>`;
     const sim = d.respostas.filter(x => x.resposta === 'sim'), nao = d.respostas.filter(x => x.resposta === 'nao');
     el.innerHTML = `<h1>${esc(r.titulo)}</h1>
-      <p class="sub">${esc((porId[r.comite] || {}).sigla || '')} · ${fmt(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''} · <span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></p>
+      <p class="sub">${esc(siglaDe(r.comite))} · ${fmt(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''} · <span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></p>
       <div class="barra">
         ${r.status === 'agendada' ? '<button class="btn verde" data-b="abrir">Abrir registro de presença</button>' : ''}
         ${aberta ? `<a class="btn verde" href="presenca.html?r=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Projetar QR Code</a><button class="btn linha" data-b="manual">Registrar presença manual</button><button class="btn linha" data-b="convidado">Adicionar convidado</button><button class="btn vermelho" data-b="encerrar">Encerrar reunião</button>` : ''}
         ${r.status === 'encerrada' ? '<button class="btn linha" data-b="reabrir">Reabrir</button>' : ''}</div>
       <div class="quorum-box ${d.atingido ? 'ok' : ''}">
-        <div class="q-num"><b>${d.comVoto}</b><span>de ${d.total} cadeiras com voto</span></div>
+        <div class="q-num"><b>${d.comVoto}</b><span>de ${d.total} ${esc(d.unidade)}</span></div>
         <div class="q-barra"><div class="q-cheio" style="width:${pct}%"></div><div class="q-marca" style="left:${marca}%" title="Quórum"></div></div>
         <div class="q-st">${d.atingido ? '✔ Quórum atingido' : `Faltam ${Math.max(0, d.necessario - d.comVoto)} para o quórum (${d.necessario})`}</div>
-        <div class="q-seg">${Object.entries(d.segmentos).map(([s, v]) => `<span><b>${v.comVoto}/${v.total}</b> ${esc(s)}</span>`).join('')}<span><b>${d.convidados}</b> convidado(s)</span></div>
+        <div class="q-seg">${Object.entries(d.segmentos).map(([s, v]) => `<span><b>${d.conjunta ? (v.comVoto ? "✔" : "–") : v.comVoto + "/" + v.total}</b> ${esc(s)}</span>`).join('')}<span><b>${d.convidados}</b> convidado(s)</span></div>
       </div>
       <h2 class="sec">Presentes <span class="leve">(${d.presentes.length})</span></h2>
       <div class="cartao">${d.presentes.length ? `<table class="responsiva"><thead><tr><th>Nome</th><th>Cadeira</th><th>Voto</th><th>Chegada</th><th></th></tr></thead><tbody>${d.presentes.map(linhaP).join('')}</tbody></table>` : `<div class="vazio">${aberta ? 'Ninguém registrou presença ainda. Projete o QR Code para os participantes lerem com o celular.' : 'O registro de presença ainda não foi aberto.'}</div>`}</div>
       <div class="linha2" style="margin-top:18px">
         <div><h2 class="sec">Confirmaram presença <span class="leve">(${sim.length})</span></h2><div class="cartao lista-curta">${sim.length ? sim.map(x => `<div>${x.presente ? '✔ ' : ''}<b>${esc(x.nome)}</b> <span class="meta">${esc(x.entidade || '')}</span></div>`).join('') : '<div class="vazio">Ninguém ainda.</div>'}${nao.length ? `<div class="meta" style="margin-top:8px">Não poderão participar: ${nao.map(x => esc(x.nome)).join(', ')}</div>` : ''}</div></div>
-        <div><h2 class="sec">Cadeiras sem ninguém presente <span class="leve">(${d.ausentes.length})</span></h2><div class="cartao lista-curta">${d.ausentes.length ? d.ausentes.map(a => `<div><b>${a.numero}</b> ${esc(a.instituicao)} <span class="meta">${esc(a.segmento)}</span></div>`).join('') : '<div class="vazio">Todas as cadeiras estão representadas.</div>'}</div></div>
+        <div><h2 class="sec">${d.conjunta ? "Comitês sem representante presente" : "Cadeiras sem ninguém presente"} <span class="leve">(${d.ausentes.length})</span></h2><div class="cartao lista-curta">${d.ausentes.length ? d.ausentes.map(a => `<div><b>${a.numero}</b> ${esc(a.instituicao)} <span class="meta">${esc(a.segmento)}</span></div>`).join('') : '<div class="vazio">Todas as cadeiras estão representadas.</div>'}</div></div>
       </div>`;
     const post = async (rota, body, msg) => { try { await api('reunioes/' + r.id + '/' + rota, { method: 'POST', body: body || {} }); if (msg) aviso(msg); el.dataset.chave = ''; desenharPainel(await api('reunioes/' + r.id + '/painel')); } catch (e) { aviso(e.message, true); } };
     el.querySelectorAll('[data-b]').forEach(b => b.onclick = () => {
@@ -172,7 +182,7 @@
   }
   async function formManual(r, d, post) {
     const { $, esc, api, aviso, fecharModal } = P();
-    if (!MEMBROS) { try { MEMBROS = (await api('membros?comite=' + encodeURIComponent(r.comite))).cadeiras; } catch (e) { return aviso(e.message, true); } }
+    if (!MEMBROS) { try { MEMBROS = r.comite === 'cbhto' ? (await Promise.all(P().COMITES.map(c => api('membros?comite=' + c.id).then(x => x.cadeiras.map(k => Object.assign(k, { vaga: c.sigla + ' · ' + k.vaga })))))).flat() : (await api('membros?comite=' + encodeURIComponent(r.comite))).cadeiras; } catch (e) { return aviso(e.message, true); } }
     const ja = new Set(d.presentes.map(p => p.chave));
     const opts = MEMBROS.filter(c => c.instituicao).map(c => c.representantes.map(p => {
       const ch = p.email ? p.email.toLowerCase() : 'rep:' + p.id;

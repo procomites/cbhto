@@ -17,7 +17,7 @@
       const r = await fetch('/api/admin/reunioes/' + encodeURIComponent(id) + '/painel', { credentials: 'same-origin', headers: { 'x-cbhto-painel': '1' } });
       const d = await r.json();
       if (!r.ok) throw new Error(d.erro || 'Erro ' + r.status);
-      const R = d.reuniao, c = porId[R.comite] || {};
+      const R = d.reuniao, c = R.comite === 'cbhto' ? { sigla: 'CBHTO', curto: 'Reunião conjunta dos comitês' } : porId[R.comite] || {};
       $('pj-comite').textContent = (c.sigla || '') + (c.curto ? ' – ' + c.curto : '');
       $('pj-titulo').textContent = R.titulo;
       document.title = 'Presença – ' + R.titulo;
@@ -30,7 +30,7 @@
         if (url !== ULTIMO) { ULTIMO = url; desenharQR(url); }
       }
       $('pj-voto').textContent = d.comVoto;
-      $('pj-de').textContent = `de ${d.total} cadeiras com voto`;
+      $('pj-de').textContent = `de ${d.total} ${d.unidade}`;
       $('pj-barra').style.width = (d.total ? Math.min(100, d.comVoto / d.total * 100) : 0) + '%';
       $('pj-marca').style.left = (d.total ? d.necessario / d.total * 100 : 0) + '%';
       $('pj-st').textContent = d.atingido ? '✔ Quórum atingido' : `Faltam ${Math.max(0, d.necessario - d.comVoto)} para o quórum`;

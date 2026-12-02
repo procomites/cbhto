@@ -1,7 +1,7 @@
 // Reuniões dos comitês: cadastro (painel), confirmação de presença, registro de presença por QR Code e quórum.
 // Regras de voto: cada número de cadeira tem um voto. Vota o titular presente; o suplente vota só se o titular da mesma cadeira estiver ausente.
 // Convidados registram presença, mas não votam nem contam para o quórum.
-import { json, erro, texto, agora, novoId, registrar, COMITES } from './_lib.js';
+import { json, erro, texto, agora, novoId, registrar, limparHTML, COMITES } from './_lib.js';
 import { assinar, vinculosDo } from './_sala.js';
 
 const TIPOS = ['Ordinária', 'Extraordinária', 'Câmara técnica', 'Outra'];
@@ -13,11 +13,20 @@ const linkOk = s => /^https:\/\/[^\s"'<>`\\]+$/i.test(s || '');
 export const hojePalmas = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 async function corpo(request) { try { return await request.json(); } catch { return {}; } }
 
-function limpar(b) {
+// pauta em texto rico (editor do painel), limpa pelo mesmo filtro das notícias
+async function limparPauta(p) {
+  const html = await limparHTML(String(p || '').slice(0, 60000));
+  return html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim() ? html : '';
+}
+// versão em texto simples (para a descrição na agenda do site)
+const pautaTexto = h => String(h || '').replace(/<\/(p|li|div|h\d)>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 600);
+
+async function limpar(b) {
   const hora = texto(b.hora, 5), link = texto(b.link, 600), q = parseInt(b.quorum, 10);
   return {
     titulo: texto(b.titulo, 160), tipo: TIPOS.includes(b.tipo) ? b.tipo : 'Ordinária', data: texto(b.data, 10), hora: horaOk(hora) ? hora : '',
-    local: texto(b.local, 200), link: linkOk(link) ? link : '', pauta: String(b.pauta || '').replace(/\r/g, '').replace(/[\u0000-\u0009\u000b-\u001f]/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000), convocacao: b.convocacao === '2' ? '2' : '1',
+    local: texto(b.local, 200), link: linkOk(link) ? link : '', pauta: await limparPauta(b.pauta), convocacao: b.convocacao === '2' ? '2' : '1',
     quorum: q > 0 && q < 200 ? q : null
   };
 }
@@ -46,10 +55,26 @@ async function lerTiquete(env, t) {
 
 // ---------- quórum ----------
 export async function situacao(env, r) {
+  const conjunta = r.comite === 'cbhto';
   const [cads, pres] = await env.DB.batch([
-    env.DB.prepare('SELECT id, numero, vaga, segmento, instituicao FROM cadeiras WHERE comite = ? ORDER BY numero, ordem').bind(r.comite),
+    conjunta ? env.DB.prepare('SELECT id, comite, numero, vaga, segmento, instituicao FROM cadeiras')
+      : env.DB.prepare('SELECT id, comite, numero, vaga, segmento, instituicao FROM cadeiras WHERE comite = ? ORDER BY numero, ordem').bind(r.comite),
     env.DB.prepare('SELECT * FROM presencas WHERE reuniao_id = ? ORDER BY checkin_em').bind(r.id)
   ]);
+  const respostas = pres.results.filter(p => p.resposta).map(p => ({ chave: p.chave, nome: p.nome, entidade: p.entidade, resposta: p.resposta, respondido_em: p.respondido_em, presente: !!p.checkin_em }));
+  if (conjunta) {
+    // Reunião do CBHTO (todos os comitês): conta cada comitê representado por ao menos um membro presente.
+    const porCad = {}; for (const c of cads.results) porCad[c.id] = c;
+    const presentes = pres.results.filter(p => p.checkin_em), segs = {}, votantes = new Set();
+    for (const k of COMITES) segs[k.toUpperCase()] = { total: 1, comVoto: 0 };
+    for (const p of presentes) { const c = porCad[p.cadeira_id]; if (c && !segs[c.comite.toUpperCase()].comVoto) { segs[c.comite.toUpperCase()].comVoto = 1; votantes.add(p.chave); } }
+    const comVoto = Object.values(segs).filter(s => s.comVoto).length, total = COMITES.length, necessario = r.quorum || Math.floor(total / 2) + 1;
+    const lista = presentes.map(p => { const c = porCad[p.cadeira_id];
+      return { chave: p.chave, nome: p.nome, entidade: p.entidade, checkin_em: p.checkin_em, modo: p.checkin_modo, papel: c ? `${c.vaga} – ${c.comite.toUpperCase()}` : 'Convidado(a)',
+        numero: c ? c.numero : null, instituicao: c ? c.instituicao : '', segmento: c ? c.segmento : '', vota: votantes.has(p.chave) }; });
+    return { conjunta: true, unidade: 'comitês representados', total, comVoto, necessario, atingido: comVoto >= necessario, segmentos: segs, presentes: lista,
+      ausentes: Object.entries(segs).filter(([, s]) => !s.comVoto).map(([k]) => ({ numero: '', segmento: '', instituicao: k })), respostas, convidados: lista.filter(p => !p.numero).length };
+  }
   const assentos = new Map(), porCadeira = {};
   for (const c of cads.results) {
     porCadeira[c.id] = c;
@@ -75,16 +100,15 @@ export async function situacao(env, r) {
       papel: c ? c.vaga : 'Convidado(a)', numero: c ? c.numero : null, instituicao: c ? c.instituicao : '', segmento: c ? c.segmento : '', vota: votantes.has(p.chave) };
   });
   return {
-    total, comVoto, necessario, atingido: total > 0 && comVoto >= necessario,
-    segmentos: segs, presentes: lista, ausentes,
-    respostas: pres.results.filter(p => p.resposta).map(p => ({ chave: p.chave, nome: p.nome, entidade: p.entidade, resposta: p.resposta, respondido_em: p.respondido_em, presente: !!p.checkin_em })),
+    unidade: 'cadeiras com voto', total, comVoto, necessario, atingido: total > 0 && comVoto >= necessario,
+    segmentos: segs, presentes: lista, ausentes, respostas,
     convidados: lista.filter(p => !p.numero).length
   };
 }
 
-// cadeira do participante neste comitê (prefere a de titular)
+// cadeira do participante neste comitê (prefere a de titular); na reunião do CBHTO vale a cadeira de qualquer comitê
 async function cadeiraDe(env, email, comite) {
-  const v = (await vinculosDo(env, email)).filter(x => x.comite === comite);
+  const v = (await vinculosDo(env, email)).filter(x => comite === 'cbhto' || x.comite === comite);
   if (!v.length) return null;
   const t = v.find(x => x.vaga === 'Titular') || v[0];
   const c = await env.DB.prepare('SELECT c.id FROM cadeiras c JOIN representantes r ON r.cadeira_id = c.id WHERE r.id = ?').bind(t.representante_id).first();
@@ -94,23 +118,25 @@ async function cadeiraDe(env, email, comite) {
 // ---------- /api/admin/reunioes ----------
 export async function rotaReunioes(id, m, request, env, u) {
   const admin = u.perfil === 'admin';
-  const pode = comite => admin || u.comite === comite;   // presidente ou secretário do comitê
+  // presidente ou secretário do comitê; reuniões do CBHTO (conjuntas) só o administrador
+  const pode = comite => admin || (comite !== 'cbhto' && u.comite === comite);
   const partes = id ? id.split('/') : [];
   const rid = partes[0], sub = partes[1];
 
   if (m === 'GET' && !rid) {
     const comite = new URL(request.url).searchParams.get('comite') || u.comite;
-    if (!COMITES.includes(comite) || !pode(comite)) return erro('Sem acesso às reuniões deste comitê.', 403);
+    const todos = comite === 'todos' && admin;
+    if (!todos && (!(COMITES.includes(comite) || comite === 'cbhto') || !pode(comite))) return erro('Sem acesso às reuniões deste comitê.', 403);
     const r = await env.DB.prepare(`SELECT r.*, (SELECT COUNT(*) FROM presencas p WHERE p.reuniao_id = r.id AND p.resposta = 'sim') confirmados,
       (SELECT COUNT(*) FROM presencas p WHERE p.reuniao_id = r.id AND p.checkin_em IS NOT NULL) presentes
-      FROM reunioes r WHERE r.comite = ? ORDER BY r.data DESC, r.hora DESC LIMIT 200`).bind(comite).all();
+      FROM reunioes r ${todos ? '' : 'WHERE r.comite = ?'} ORDER BY r.data DESC, r.hora DESC LIMIT 300`).bind(...(todos ? [] : [comite])).all();
     return json({ comite, reunioes: r.results });
   }
 
   if (m === 'POST' && !rid) {
-    const b = await corpo(request), d = limpar(b);
+    const b = await corpo(request), d = await limpar(b);
     const comite = admin ? texto(b.comite, 20) : u.comite;
-    if (!COMITES.includes(comite) || !pode(comite)) return erro('Escolha o comitê.');
+    if (!(COMITES.includes(comite) || comite === 'cbhto') || !pode(comite)) return erro('Escolha o comitê.');
     if (!d.titulo) return erro('Escreva o nome da reunião.');
     if (!dataOk(d.data)) return erro('Informe a data.');
     const nid = novoId('r'), t = agora();
@@ -118,7 +144,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     if (b.publicarAgenda) {
       agendaId = novoId('e');
       await env.DB.prepare('INSERT INTO agenda (id, comite, titulo, data, hora, local, descricao, link, status, autor, criado_em) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-        .bind(agendaId, comite, d.titulo, d.data, d.hora, d.local, d.pauta.slice(0, 600), d.link, admin ? 'publicado' : 'pendente', u.email, t).run();
+        .bind(agendaId, comite === 'cbhto' ? 'geral' : comite, d.titulo, d.data, d.hora, d.local, pautaTexto(d.pauta), d.link, admin ? 'publicado' : 'pendente', u.email, t).run();
     }
     await env.DB.prepare(`INSERT INTO reunioes (id, comite, titulo, tipo, data, hora, local, link, pauta, convocacao, quorum, status, agenda_id, autor, criado_em)
       VALUES (?,?,?,?,?,?,?,?,?,?,?, 'agendada', ?,?,?)`).bind(nid, comite, d.titulo, d.tipo, d.data, d.hora, d.local, d.link, d.pauta, d.convocacao, d.quorum, agendaId, u.email, t).run();
@@ -135,13 +161,13 @@ export async function rotaReunioes(id, m, request, env, u) {
     return json(Object.assign({ reuniao: r }, s, r.status === 'aberta' ? await codigoAtual(env, r.id) : {}));
   }
   if (m === 'PUT' && !sub) {
-    const d = limpar(await corpo(request));
+    const d = await limpar(await corpo(request));
     if (!d.titulo) return erro('Escreva o nome da reunião.');
     if (!dataOk(d.data)) return erro('Informe a data.');
     await env.DB.prepare('UPDATE reunioes SET titulo=?, tipo=?, data=?, hora=?, local=?, link=?, pauta=?, convocacao=?, quorum=? WHERE id=?')
       .bind(d.titulo, d.tipo, d.data, d.hora, d.local, d.link, d.pauta, d.convocacao, d.quorum, r.id).run();
     if (r.agenda_id) await env.DB.prepare(`UPDATE agenda SET titulo=?, data=?, hora=?, local=?, descricao=?, link=?${admin ? '' : ", status='pendente'"} WHERE id=?`)
-      .bind(d.titulo, d.data, d.hora, d.local, d.pauta.slice(0, 600), d.link, r.agenda_id).run();
+      .bind(d.titulo, d.data, d.hora, d.local, pautaTexto(d.pauta), d.link, r.agenda_id).run();
     await registrar(env, u, 'editou reunião', 'reunião', r.id, d.titulo);
     return json({ ok: true });
   }
@@ -159,7 +185,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     const b = await corpo(request), t = agora();
     if (b.representante_id) {
       const rep = await env.DB.prepare('SELECT r.*, c.comite, c.instituicao FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id WHERE r.id = ?').bind(texto(b.representante_id, 40)).first();
-      if (!rep || rep.comite !== r.comite) return erro('Representante não encontrado neste comitê.');
+      if (!rep || (r.comite !== 'cbhto' && rep.comite !== r.comite)) return erro('Representante não encontrado neste comitê.');
       const email = (rep.email || '').toLowerCase(), chave = email || 'rep:' + rep.id;
       const cad = email ? await env.DB.prepare('SELECT nome, entidade FROM cadastros WHERE email = ?').bind(email).first() : null;
       await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, email, nome, entidade, cadeira_id, checkin_em, checkin_modo, checkin_por) VALUES (?,?,?,?,?,?,?, 'manual', ?)
@@ -203,7 +229,7 @@ const publica = r => ({ id: r.id, comite: r.comite, titulo: r.titulo, tipo: r.ti
 
 export async function reunioesDoParticipante(env, email, cadastro) {
   const v = await vinculosDo(env, email);
-  const comites = [...new Set(v.map(x => x.comite).concat(cadastro && cadastro.comite ? [cadastro.comite] : []))];
+  const comites = [...new Set(v.map(x => x.comite).concat(cadastro && cadastro.comite ? [cadastro.comite] : []))]; if (comites.length) comites.push('cbhto');   // reuniões conjuntas do CBHTO
   const ph = comites.map(() => '?').join(',') || "''";
   const r = await env.DB.prepare(`SELECT r.*, p.resposta, p.checkin_em FROM reunioes r LEFT JOIN presencas p ON p.reuniao_id = r.id AND p.chave = ?
     WHERE (r.comite IN (${ph}) OR p.chave IS NOT NULL) AND r.status IN ('agendada','aberta') AND (r.data >= ? OR r.status = 'aberta')
