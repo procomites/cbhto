@@ -62,3 +62,10 @@ body.com-votacao .fase{margin:0 0 1.6vh;padding:6px 12px}
 body.com-votacao .votacao{margin:0 0 1.6vh}
 body.com-votacao .chegadas li{padding:6px 12px}
 body.com-votacao .total{margin-top:1vh}
+/* reunião iniciada: sem a lista de chegadas, a votação ganha espaço */
+body.iniciada .votacao{padding:2.4vh 2vw}
+body.iniciada .vt-tit{font-size:clamp(20px,2.2vw,34px);margin-bottom:2vh}
+body.iniciada .vb{font-size:clamp(16px,1.6vw,24px);margin:1.4vh 0;grid-template-columns:140px 1fr 60px}
+body.iniciada .vb i{height:28px}
+body.iniciada .vb b{font-size:clamp(22px,2.4vw,38px)}
+body.iniciada .vt-rod{font-size:clamp(14px,1.3vw,20px)}

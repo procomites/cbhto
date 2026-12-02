@@ -97,6 +97,10 @@
       if (mostra) $('pj-votacao').innerHTML = `<h2>${vt ? 'Em votação' : 'Resultado da votação'} · item ${mostra.ordem}</h2><p class="vt-tit">${esc(mostra.titulo)}</p>${barras(mostra)}
         <p class="vt-rod">${vt ? `${vt.favor + vt.contra + vt.abstencao} de ${vt.aptos} cadeira(s) com voto já votaram · vote pelo link ao lado` : `<b class="${ult.resultado === 'Aprovado' ? 'ok' : 'nao'}">${esc(ult.resultado)}</b> (maioria simples dos votos)`}</p>`;
       document.body.classList.toggle('com-votacao', !!mostra);
+      // depois de instalada (ou de decidido continuar), a lista de chegadas sai da tela para dar espaço à votação
+      const iniciada = !E.livre;
+      document.body.classList.toggle('iniciada', iniciada);
+      $('pj-chegou').hidden = iniciada; $('pj-chegadas').hidden = iniciada;
       const n = mostra ? 2 : 5;
       const chegou = d.presentes.slice().sort((a, b) => (b.checkin_em || '').localeCompare(a.checkin_em || '')).slice(0, n);
       $('pj-chegadas').innerHTML = chegou.map(p => `<li><b>${esc(p.nome)}</b><span>${esc(p.numero ? p.instituicao : (p.entidade || 'Convidado(a)'))}</span></li>`).join('') || '<li class="vazio">Aguardando os primeiros participantes…</li>';

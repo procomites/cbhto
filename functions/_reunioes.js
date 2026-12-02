@@ -144,6 +144,10 @@ async function cadeiraDe(env, email, comite) {
   return c ? { id: c.id, ...t } : null;
 }
 
+const votacaoAberta = (env, rid) => env.DB.prepare("SELECT id FROM votacoes WHERE reuniao_id = ? AND status = 'aberta'").bind(rid).first();
+// quem sai da lista (ou perde o voto) tem o voto apagado da votação em andamento
+const apagarVotoEmAndamento = (env, rid, chave) => env.DB.prepare("DELETE FROM votos WHERE chave = ? AND votacao_id IN (SELECT id FROM votacoes WHERE reuniao_id = ? AND status = 'aberta')").bind(chave, rid).run();
+
 // ---------- /api/admin/reunioes ----------
 export async function rotaReunioes(id, m, request, env, u) {
   const admin = u.perfil === 'admin';
@@ -246,6 +250,7 @@ export async function rotaReunioes(id, m, request, env, u) {
   // Depois da 3ª sem quórum, o presidente decide: continuar com os presentes ou encerrar por falta de quórum.
   if (m === 'POST' && ['verificar', 'continuar', 'sem-quorum'].includes(sub)) {
     if (r.status !== 'aberta') return erro('A reunião não está aberta.');
+    if (sub === 'sem-quorum' && await votacaoAberta(env, r.id)) return erro('Há uma votação em andamento. Encerre ou cancele a votação antes.');
     const ev = (await env.DB.prepare('SELECT tipo, quando, dados FROM reuniao_eventos WHERE reuniao_id = ? ORDER BY quando').bind(r.id).all()).results;
     const verif = ev.filter(e => e.tipo === 'verificacao').map(e => JSON.parse(e.dados));
     const decidido = ev.some(e => ['instalada', 'continua_sem_quorum'].includes(e.tipo));
@@ -296,6 +301,7 @@ export async function rotaReunioes(id, m, request, env, u) {
   if (m === 'POST' && ['abrir', 'encerrar', 'reabrir', 'cancelar'].includes(sub)) {
     const st = { abrir: 'aberta', reabrir: 'aberta', encerrar: 'encerrada', cancelar: 'cancelada' }[sub];
     if (sub === 'abrir' && r.status !== 'agendada') return erro('A reunião já foi aberta.');
+    if ((sub === 'encerrar' || sub === 'cancelar') && await votacaoAberta(env, r.id)) return erro('Há uma votação em andamento. Encerre ou cancele a votação antes.');
     const col = { abrir: 'aberta_em', encerrar: 'encerrada_em' }[sub];
     if (col) await env.DB.prepare(`UPDATE reunioes SET status=?, ${col}=? WHERE id=?`).bind(st, agora(), r.id).run();
     else await env.DB.prepare('UPDATE reunioes SET status=? WHERE id=?').bind(st, r.id).run();
@@ -327,6 +333,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     const p = await env.DB.prepare('SELECT nome FROM presencas WHERE reuniao_id = ? AND chave = ? AND checkin_em IS NOT NULL').bind(r.id, chave).first();
     if (!p) return erro('Presença não encontrada.', 404);
     await env.DB.prepare('UPDATE presencas SET voto_manual = ? WHERE reuniao_id = ? AND chave = ?').bind(voto, r.id, chave).run();
+    if (voto === 'nao') await apagarVotoEmAndamento(env, r.id, chave);
     await registrar(env, u, voto === 'sim' ? 'liberou voto' : voto === 'nao' ? 'marcou sem voto' : 'voltou voto à regra automática', 'reunião', r.id, `${p.nome} – ${r.titulo}`);
     return json({ ok: true });
   }
@@ -338,6 +345,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     if (!p) return erro('Presença não encontrada.', 404);
     if (p.resposta) await env.DB.prepare('UPDATE presencas SET checkin_em=NULL, checkin_modo=NULL, checkin_por=NULL WHERE reuniao_id=? AND chave=?').bind(r.id, arg).run();
     else await env.DB.prepare('DELETE FROM presencas WHERE reuniao_id=? AND chave=?').bind(r.id, arg).run();
+    await apagarVotoEmAndamento(env, r.id, arg);
     await registrar(env, u, 'retirou presença', 'reunião', r.id, `${p.nome} – ${r.titulo}`);
     return json({ ok: true });
   }
