@@ -3,7 +3,7 @@
 import { json, erro, preparar, texto, agora, COMITES } from '../../_lib.js';
 import { verificarGoogle } from '../../_google.js';
 import { criarSessao, sairSessao, lerSessao, cpfValido, cpfParcial, vinculosDo, registrarUsoGoogle } from '../../_sala.js';
-import { gerarTiquete, umaReuniao, reunioesDoParticipante, responder, registrarPresenca } from '../../_reunioes.js';
+import { gerarTiquete, umaReuniao, reunioesDoParticipante, responder, registrarPresenca, votacaoParaMim, votar } from '../../_reunioes.js';
 
 async function corpo(request) { try { return await request.json(); } catch { return {}; } }
 
@@ -53,6 +53,11 @@ export async function onRequest({ request, env, params }) {
     if (rota.startsWith('reuniao/') && m === 'GET') {
       const r = await umaReuniao(env, rota.slice(8), s.email);
       return r ? json(r) : erro('Reunião não encontrada.', 404);
+    }
+    if (rota.startsWith('votacao/') && m === 'GET') return json(await votacaoParaMim(env, rota.slice(8), s.email));
+    if (rota === 'votar' && m === 'POST') {
+      const b = await corpo(request);
+      try { return json(await votar(env, s, b.votacao, b.voto)); } catch (e) { return erro(e.message); }
     }
     if (rota === 'responder' || rota === 'presenca') {
       if (m !== 'POST') return erro('Operação não permitida.', 405);

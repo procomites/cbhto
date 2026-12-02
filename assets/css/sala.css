@@ -43,3 +43,10 @@
 .sala .presente{color:#1b6e3a;font-weight:700}
 @media (max-width:640px){.sala .duas{grid-template-columns:1fr}.sala .cartao-sala{padding:18px}}
 .sala .pauta p{margin:0 0 8px}.sala .pauta ol,.sala .pauta ul{margin:0 0 8px;padding-left:22px}.sala .pauta table{border-collapse:collapse;max-width:100%}.sala .pauta td,.sala .pauta th{border:1px solid var(--borda);padding:4px 8px}
+.sala .votacao-box{margin-top:10px}
+.sala .em-votacao{border:2px solid var(--azul);border-radius:14px;padding:14px 16px;background:#f4f8fd}
+.sala .em-votacao h4{margin:4px 0 12px;font-size:1.1rem;color:var(--marinho)}
+.sala .votos .btn{min-width:120px;justify-content:center;padding:12px 18px;font-size:1rem}
+.sala .votos .voto-favor.btn-azul{background:#1b6e3a;border-color:#1b6e3a}
+.sala .votos .voto-contra.btn-azul{background:#b3261e;border-color:#b3261e}
+.sala .votos .voto-abstencao.btn-azul{background:#5b6577;border-color:#5b6577}

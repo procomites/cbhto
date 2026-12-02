@@ -17,14 +17,18 @@
   async function telaReunioes() {
     parar();
     const { $, esc, admin, EU, COMITES, porId } = P(), tela = $('#tela');
-    if (!COMITE) COMITE = admin() ? 'todos' : EU.comite;
+    const m = /^#reunioes\/painel\/([\w-]+)$/.exec(location.hash);   // página atualizada com o painel aberto: volta a ele
+    if (m) return telaPainel(m[1]);
+    history.replaceState(null, '', '#reunioes');
+    if (!COMITE) { try { COMITE = sessionStorage.getItem('cbhto_rn_comite'); } catch { } }
+    if (!COMITE || (!admin() && COMITE !== EU.comite)) COMITE = admin() ? 'todos' : EU.comite;
     const op = (v, t) => `<option value="${v}" ${v === COMITE ? 'selected' : ''}>${t}</option>`;
     tela.innerHTML = `<h1>Reuniões</h1>
       <p class="sub">Agende as reuniões, envie o link para os membros confirmarem presença e, no dia, projete o QR Code para registrar quem chegou. O quórum é calculado na hora.</p>
       <div class="barra">${admin() ? `<select id="rn-comite" aria-label="Comitê">${op('todos', 'Todos os comitês')}${op('cbhto', 'CBHTO – reunião conjunta dos comitês')}<optgroup label="Comitês">${COMITES.map(c => op(c.id, `${c.sigla} – ${esc(c.curto || c.nome)}`)).join('')}</optgroup></select>` : `<b>${esc((porId[COMITE] || {}).sigla || '')}</b>`}
         <span class="espaco"></span><button class="btn" id="rn-nova">+ Nova reunião</button></div>
       <div id="rn-lista"><div class="cartao"><div class="vazio">Carregando…</div></div></div>`;
-    if ($('#rn-comite')) $('#rn-comite').onchange = e => { COMITE = e.target.value; carregar(); };
+    if ($('#rn-comite')) $('#rn-comite').onchange = e => { COMITE = e.target.value; try { sessionStorage.setItem('cbhto_rn_comite', COMITE); } catch { } carregar(); };
     $('#rn-nova').onclick = () => formReuniao(null);
     carregar();
   }
@@ -109,7 +113,8 @@
     parar();
     const { $, api, esc } = P();
     $('#tela').innerHTML = `<p><button class="btn peq linha" id="rn-voltar">← Voltar às reuniões</button></p><div id="rn-painel"><div class="cartao"><div class="vazio">Carregando…</div></div></div>`;
-    $('#rn-voltar').onclick = telaReunioes;
+    history.replaceState(null, '', '#reunioes/painel/' + id);
+    $('#rn-voltar').onclick = () => { history.replaceState(null, '', '#reunioes'); telaReunioes(); };
     MEMBROS = null;
     const atualizar = async () => {
       if (!document.getElementById('rn-painel')) return parar();
@@ -124,13 +129,14 @@
     const { $, esc, api, aviso, porId } = P(), r = d.reuniao, el = $('#rn-painel'); if (!el) return;
     const aberta = r.status === 'aberta';
     const pct = d.total ? Math.min(100, Math.round(d.comVoto / d.total * 100)) : 0, marca = d.total ? Math.round(d.necessario / d.total * 100) : 0;
-    const chaveAtual = JSON.stringify([r.status, d.presentes.map(p => p.chave + p.vota), d.respostas.map(p => p.chave + p.resposta), d.eventos.length]);
+    const chaveAtual = JSON.stringify([r.status, d.presentes.map(p => p.chave + p.vota + p.manual + p.papel + p.numero), d.respostas.map(p => p.chave + p.resposta), d.eventos.length, d.atingido, d.votacoes]);
     if (el.dataset.chave === chaveAtual) return atualizarEspera();   // nada mudou: só o relógio da espera (evita piscar)
     el.dataset.chave = chaveAtual;
     const Q = estadoQuorum(d);
     const linhaP = p => `<tr data-chave="${esc(p.chave)}"><td><b>${esc(p.nome)}</b><div class="meta">${esc(p.entidade || '')}</div></td>
       <td>${p.numero ? `${esc(p.papel)} · cadeira ${p.numero}<div class="meta">${esc(p.instituicao)}</div>` : 'Convidado(a)'}</td>
-      <td>${p.vota ? '<span class="selo publicado">Vota</span>' : p.numero ? '<span class="selo removido">Sem voto</span>' : '<span class="selo antigo">Convidado</span>'}</td>
+      <td>${p.vota ? '<span class="selo publicado">Vota</span>' : p.numero ? '<span class="selo removido">Sem voto</span>' : '<span class="selo antigo">Convidado</span>'}${p.manual ? '<div class="meta">definido pela mesa</div>' : ''}
+        ${r.status !== 'encerrada' && !d.conjunta ? `<div><button class="link-voto" data-voto="${p.manual ? '' : p.vota ? 'nao' : 'sim'}">${p.manual ? 'voltar à regra' : p.vota ? 'tirar o voto' : 'liberar voto'}</button></div>` : ''}</td>
       <td>${hora(p.checkin_em)}<div class="meta">${({ qr: 'QR Code', link: 'link' })[p.modo] || 'manual'}</div></td>
       <td class="acoes">${r.status !== 'encerrada' ? '<button class="btn peq linha" data-a="tirar">Retirar</button>' : ''}</td></tr>`;
     const sim = d.respostas.filter(x => x.resposta === 'sim'), nao = d.respostas.filter(x => x.resposta === 'nao');
@@ -146,12 +152,16 @@
         <div class="q-st">${d.atingido ? '✔ Quórum atingido' : `Faltam ${Math.max(0, d.necessario - d.comVoto)} para o quórum (${d.necessario})`}</div>
         <div class="q-seg">${Object.entries(d.segmentos).map(([s, v]) => `<span><b>${d.conjunta ? (v.comVoto ? "✔" : "–") : v.comVoto + "/" + v.total}</b> ${esc(s)}</span>`).join('')}<span><b>${d.convidados}</b> convidado(s)</span></div>
       </div>
-      ${aberta || Q.verifs.length ? `<div class="verif-box"><h2 class="sec" style="margin-top:0">Verificação de quórum</h2>
-        ${Q.verifs.length ? `<ol class="verifs">${Q.verifs.map(v => `<li><b>${v.n}ª verificação</b> às ${hora(v.quando)}: ${v.atingido ? '<span class="ok">com quórum</span>' : '<span class="nao">sem quórum</span>'} (${v.comVoto} de ${v.total}; necessário ${v.necessario})</li>`).join('')}</ol>` : '<p class="meta">Na hora marcada, faça a 1ª verificação. Se não houver quórum, aguarde 5 minutos e verifique de novo, até três vezes.</p>'}
+      ${aberta || Q.verifs.length || Q.decidido ? `<div class="verif-box"><h2 class="sec" style="margin-top:0">Instalação da reunião <span class="leve">(verificação de quórum opcional)</span></h2>
+        ${Q.verifs.length ? `<ol class="verifs">${Q.verifs.map(v => `<li><b>${v.n}ª verificação</b> às ${hora(v.quando)}: ${v.atingido ? '<span class="ok">com quórum</span>' : '<span class="nao">sem quórum</span>'} (${v.comVoto} de ${v.total}; necessário ${v.necessario})</li>`).join('')}</ol>` : (Q.decidido ? '' : '<p class="meta">Se quiser, registre a verificação de quórum (até três, com 5 minutos de intervalo). Ou decida direto: continuar com os presentes ou encerrar por falta de quórum.</p>')}
         <p class="q-decisao">${esc(Q.texto)}</p>
-        ${aberta && Q.podeVerificar ? `<button class="btn" data-b="verificar">Fazer a ${Q.verifs.length + 1}ª verificação de quórum</button> <span class="meta" id="rn-espera" data-ate="${Q.liberaEm}"></span>` : ''}
-        ${aberta && Q.podeDecidir ? '<div class="barra" style="margin:10px 0 0"><button class="btn verde" data-b="continuar">Continuar a reunião com os presentes</button><button class="btn vermelho" data-b="sem-quorum">Encerrar por falta de quórum</button></div>' : ''}
+        ${aberta && Q.podeDecidir ? `<div class="barra" style="margin:10px 0 0">
+          ${Q.podeVerificar ? `<button class="btn linha" data-b="verificar">Fazer a ${Q.verifs.length + 1}ª verificação de quórum</button>` : ''}
+          <button class="btn verde" data-b="continuar">${d.atingido ? 'Instalar a reunião (há quórum)' : 'Continuar com os presentes'}</button>
+          ${d.atingido ? '' : '<button class="btn vermelho" data-b="sem-quorum">Encerrar por falta de quórum</button>'}
+          <span class="meta" id="rn-espera" data-ate="${Q.liberaEm}"></span></div>` : ''}
       </div>` : ''}
+      ${aberta || (d.votacoes || []).length ? blocoVotacoes(d, aberta) : ''}
       <h2 class="sec">Presentes <span class="leve">(${d.presentes.length})</span></h2>
       <div class="cartao">${d.presentes.length ? `<table class="responsiva"><thead><tr><th>Nome</th><th>Cadeira</th><th>Voto</th><th>Chegada</th><th></th></tr></thead><tbody>${d.presentes.map(linhaP).join('')}</tbody></table>` : `<div class="vazio">${aberta ? 'Ninguém registrou presença ainda. Projete o QR Code para os participantes lerem com o celular.' : 'O registro de presença ainda não foi aberto.'}</div>`}</div>
       <div class="linha2" style="margin-top:18px">
@@ -170,10 +180,18 @@
         return;
       }
       if (a === 'verificar') return post('verificar', null, null).then(atualizarEspera);
-      if (a === 'continuar') { if (confirm('Confirmar a continuação da reunião com os presentes, sem quórum? A decisão fica registrada para a ata.')) post('continuar', null, 'Continuação registrada.'); return; }
+      if (a === 'continuar') { if (confirm(d.atingido ? 'Instalar a reunião com quórum?' : 'Confirmar a continuação da reunião com os presentes, sem quórum? A decisão fica registrada para a ata.')) post('continuar', null, d.atingido ? 'Reunião instalada.' : 'Continuação registrada.'); return; }
+      if (a === 'votar') return formVotacao(r, post);
+      if (a === 'fim-votacao') { if (confirm('Encerrar a votação e registrar o resultado?')) post('votacao/' + b.dataset.v + '/encerrar', null, 'Votação encerrada.'); return; }
+      if (a === 'anular-votacao') { if (confirm('Cancelar esta votação? Os votos dados serão apagados.')) post('votacao/' + b.dataset.v + '/cancelar', null, 'Votação cancelada.'); return; }
       if (a === 'sem-quorum') { if (confirm('Encerrar a reunião por falta de quórum? A decisão fica registrada para a ata.')) post('sem-quorum', null, 'Reunião encerrada por falta de quórum.'); return; }
       if (a === 'manual') return formManual(r, d, post);
       if (a === 'convidado') return formConvidado(post);
+    });
+    el.querySelectorAll('button[data-voto]').forEach(b => b.onclick = () => {
+      const ch = b.closest('tr').dataset.chave, p = d.presentes.find(x => x.chave === ch), v = b.dataset.voto;
+      const msg = v === 'sim' ? `Liberar o voto de ${p.nome}?` : v === 'nao' ? `Tirar o voto de ${p.nome}? A vaga passa para o suplente presente, se houver.` : `Voltar ${p.nome} à regra automática (titular vota; suplente só na falta do titular)?`;
+      if (confirm(msg)) post('voto', { chave: ch, voto: v }, 'Voto atualizado.');
     });
     el.querySelectorAll('button[data-a=tirar]').forEach(b => b.onclick = async () => {
       const ch = b.closest('tr').dataset.chave, p = d.presentes.find(x => x.chave === ch);
@@ -184,6 +202,30 @@
     atualizarEspera();
   }
 
+  // ---------- votações ----------
+  function barraVotos(v) {
+    const tot = v.favor + v.contra + v.abstencao, p = n => tot ? Math.round(n / tot * 100) : 0;
+    return `<div class="votos-res"><div><span class="vf">A favor</span><b>${v.favor}</b><i style="width:${p(v.favor)}%" class="bf"></i></div>
+      <div><span class="vc">Contra</span><b>${v.contra}</b><i style="width:${p(v.contra)}%" class="bc"></i></div>
+      <div><span class="va">Abstenção</span><b>${v.abstencao}</b><i style="width:${p(v.abstencao)}%" class="ba"></i></div></div>`;
+  }
+  function blocoVotacoes(d, aberta) {
+    const { esc } = P(), l = d.votacoes || [], atual = l.find(v => v.status === 'aberta'), feitas = l.filter(v => v.status === 'encerrada');
+    return `<div class="verif-box"><h2 class="sec" style="margin-top:0">Votações</h2>
+      ${atual ? `<div class="votacao-atual"><span class="meta">Em votação · item ${atual.ordem}</span><h3>${esc(atual.titulo)}</h3>${barraVotos(atual)}
+        <p class="meta">${atual.favor + atual.contra + atual.abstencao} de ${atual.aptos} cadeira(s) com voto já votaram. Os membros votam no mesmo link da reunião.</p>
+        <div class="barra" style="margin:8px 0 0"><button class="btn vermelho" data-b="fim-votacao" data-v="${esc(atual.id)}">Encerrar votação</button><button class="btn linha peq" data-b="anular-votacao" data-v="${esc(atual.id)}">Cancelar votação</button></div></div>`
+        : aberta ? '<button class="btn" data-b="votar">Colocar um ponto em votação</button>' : ''}
+      ${feitas.length ? `<ol class="verifs" style="margin-top:12px">${feitas.map(v => `<li><b>${esc(v.titulo)}</b>: <span class="${v.resultado === 'Aprovado' ? 'ok' : 'nao'}">${esc(v.resultado)}</span> – ${v.favor} a favor, ${v.contra} contra, ${v.abstencao} abstenção(ões)</li>`).join('')}</ol>` : ''}
+    </div>`;
+  }
+  function formVotacao(r, post) {
+    const { $, aviso, fecharModal } = P();
+    modalSimples('Colocar em votação', `<p class="meta" style="margin-top:-6px">Os membros com direito a voto votam pelo celular, no link da reunião: A favor, Contra ou Abstenção. O resultado aparece ao vivo na tela projetada.</p>
+      <div class="campo"><label for="vt-tit">O que será votado</label><input type="text" id="vt-tit" maxlength="300" placeholder="Ex.: Aprovação da ata da 3ª Reunião Ordinária de 2026"></div>`,
+      () => { const t = $('#vt-tit').value.trim(); if (t.length < 3) return aviso('Escreva o que será votado.', true); fecharModal(); post('votacao', { titulo: t }, 'Votação aberta.'); }, 'Abrir votação');
+  }
+
   // situação das verificações de quórum (também usada na tela projetada)
   function estadoQuorum(d) {
     const ev = d.eventos || [], verifs = ev.filter(e => e.tipo === 'verificacao');
@@ -191,11 +233,12 @@
     const ult = verifs[verifs.length - 1];
     const liberaEm = ult && !ult.atingido ? new Date(ult.quando).getTime() + (d.espera || 5) * 60000 : 0;
     let texto = '';
-    if (inst) texto = `✔ Reunião instalada com quórum na ${inst.n}ª verificação, às ${hora(inst.quando)}.`;
-    else if (cont) texto = `Reunião continua com os presentes, sem quórum, após a 3ª verificação (decisão às ${hora(cont.quando)}).`;
+    if (inst) texto = `✔ Reunião instalada com quórum${inst.n ? ` na ${inst.n}ª verificação` : ''}, às ${hora(inst.quando)}.`;
+    else if (cont) texto = `Reunião continua com os presentes, sem quórum${cont.verificacoes ? `, após ${cont.verificacoes} verificação(ões)` : ''} (decisão às ${hora(cont.quando)}).`;
     else if (fim) texto = `Reunião encerrada por falta de quórum às ${hora(fim.quando)}.`;
     else if (verifs.length >= 3) texto = 'Três verificações sem quórum. Conforme o regimento, o presidente decide: continuar com os presentes ou encerrar por falta de quórum.';
-    return { verifs, texto, liberaEm, podeVerificar: !inst && !cont && !fim && verifs.length < 3, podeDecidir: !inst && !cont && !fim && verifs.length >= 3 };
+    const livre = !inst && !cont && !fim;
+    return { verifs, texto, liberaEm, podeVerificar: livre && verifs.length < 3, podeDecidir: livre, decidido: !livre };
   }
   function atualizarEspera() {
     const s = document.getElementById('rn-espera'), b = document.querySelector('[data-b=verificar]'); if (!s || !b) return;
@@ -205,13 +248,13 @@
   }
   setInterval(atualizarEspera, 1000);
 
-  function modalSimples(titulo, corpo, aoSalvar) {
+  function modalSimples(titulo, corpo, aoSalvar, rotulo) {
     const { $, fecharModal } = P();
     document.body.style.overflow = 'hidden';
     const fundo = document.createElement('div'); fundo.className = 'fundo-modal';
     fundo.innerHTML = `<div class="modal"><h2>${titulo}</h2>${corpo}</div>`;
     const rod = document.createElement('div'); rod.className = 'rodape-modal';
-    rod.innerHTML = '<button class="btn linha" id="rm-cancelar">Cancelar</button><button class="btn" id="rm-salvar">Registrar</button>';
+    rod.innerHTML = '<button class="btn linha" id="rm-cancelar">Cancelar</button><button class="btn" id="rm-salvar">' + (rotulo || 'Registrar') + '</button>';
     document.body.append(fundo, rod);
     $('#rm-cancelar').onclick = fecharModal;
     $('#rm-salvar').onclick = aoSalvar;

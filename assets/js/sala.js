@@ -81,7 +81,7 @@
           <p class="ajuda">${esc(diaSemana(r.data))}, ${fmtData(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''}</p>
           ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Link da reunião on-line</a></p>` : ''}
           ${r.pauta ? `<details><summary>Pauta</summary><div class="pauta">${/<[a-z][\s\S]*>/i.test(r.pauta) ? r.pauta : esc(r.pauta).replace(/\n/g, '<br>')}</div></details>` : ''}
-          ${r.presente ? '<p class="presente">✔ Presença registrada</p>' : `${r.status === 'aberta' ? '' : `<div class="botoes rsvp"><span>Vai participar?</span>
+          ${r.presente ? `<p class="presente">✔ Presença registrada</p>${r.status === 'aberta' ? `<div class="votacao-box" data-vr="${esc(r.id)}"><p class="ajuda">Carregando a votação…</p></div>` : ''}` :`${r.status === 'aberta' ? '' : `<div class="botoes rsvp"><span>Vai participar?</span>
             <button class="btn btn-sm ${r.resposta === 'sim' ? 'btn-azul' : 'btn-linha'}" data-resp="sim" aria-pressed="${r.resposta === 'sim'}">Vou participar</button>
             <button class="btn btn-sm ${r.resposta === 'nao' ? 'btn-azul' : 'btn-linha'}" data-resp="nao" aria-pressed="${r.resposta === 'nao'}">Não poderei</button></div>`}
             ${r.status === 'aberta' ? '<div class="botoes" style="margin-top:10px"><button class="btn btn-azul" data-presenca="1">Registrar minha presença</button></div><p class="ajuda">Na reunião presencial, você também pode ler o QR Code projetado.</p>' : ''}`}
@@ -91,6 +91,7 @@
       try { await api('responder', { reuniao: id, resposta: b.dataset.resp }); FOCO = id; desenharReunioes(); }
       catch (e) { alert(e.message); }
     });
+    atualizarVotacoes();
     const foco = alvo.querySelector('.reuniao.foco');
     if (foco && !desenharReunioes.rolou) { desenharReunioes.rolou = true; foco.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     alvo.querySelectorAll('button[data-presenca]').forEach(b => b.onclick = async () => {
@@ -100,6 +101,30 @@
       telaPainel(); window.scrollTo(0, 0);
     });
   }
+
+  // ---------- votação ao vivo (atualiza a cada 4 s enquanto houver reunião aberta com presença registrada) ----------
+  const NOME_VOTO = { favor: 'A favor', contra: 'Contra', abstencao: 'Abstenção' };
+  async function atualizarVotacoes() {
+    const caixas = document.querySelectorAll('.votacao-box');
+    for (const cx of caixas) {
+      let d; try { d = await api('votacao/' + encodeURIComponent(cx.dataset.vr)); } catch { continue; }
+      const chave = JSON.stringify(d); if (cx.dataset.chave === chave) continue; cx.dataset.chave = chave;
+      if (!d.aberta) { cx.innerHTML = ''; continue; }
+      const ult = d.ultima ? `<p class="ajuda">Última votação: <b>${esc(d.ultima.titulo)}</b> – ${esc(d.ultima.resultado)} (${d.ultima.favor} a favor, ${d.ultima.contra} contra, ${d.ultima.abstencao} abstenções)</p>` : '';
+      if (!d.votacao) { cx.innerHTML = `<p class="ajuda">Nenhum ponto em votação agora. Quando o presidente abrir uma votação, ela aparece aqui.</p>${ult}`; continue; }
+      const v = d.votacao;
+      cx.innerHTML = `<div class="em-votacao"><span class="r-comite">Em votação · item ${v.ordem}</span><h4>${esc(v.titulo)}</h4>
+        ${d.podeVotar ? `<div class="botoes votos">${Object.entries(NOME_VOTO).map(([k, n]) => `<button class="btn ${d.meuVoto === k ? 'btn-azul' : 'btn-linha'} voto-${k}" data-voto="${k}" aria-pressed="${d.meuVoto === k}">${n}</button>`).join('')}</div>
+          <p class="ajuda">${d.meuVoto === 'outro' ? 'O voto desta cadeira já foi registrado por outro representante.' : d.meuVoto ? `Seu voto: <b>${NOME_VOTO[d.meuVoto]}</b>. Você pode mudar até o presidente encerrar a votação.` : 'Escolha o seu voto.'}</p>`
+          : `<p class="ajuda">${esc(d.motivo)}</p>`}</div>${ult}`;
+      cx.querySelectorAll('button[data-voto]').forEach(b => b.onclick = async () => {
+        cx.querySelectorAll('button').forEach(x => x.disabled = true);
+        try { await api('votar', { votacao: v.id, voto: b.dataset.voto }); } catch (e) { alert(e.message); }
+        cx.dataset.chave = ''; atualizarVotacoes();
+      });
+    }
+  }
+  setInterval(() => { if (document.querySelector('.votacao-box')) atualizarVotacoes(); }, 4000);
 
   function telaEntrar() {
     el.innerHTML = `${cartaoResultado()}<div class="cartao-sala">${avisoTiquete()}<h2>Entre com a sua conta Google</h2>

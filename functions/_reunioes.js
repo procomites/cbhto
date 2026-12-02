@@ -62,48 +62,71 @@ async function lerTiquete(env, t) {
 // ---------- quórum ----------
 export async function situacao(env, r) {
   const conjunta = r.comite === 'cbhto';
-  const [cads, pres] = await env.DB.batch([
+  const [cads, pres, vinc] = await env.DB.batch([
     conjunta ? env.DB.prepare('SELECT id, comite, numero, vaga, segmento, instituicao FROM cadeiras')
       : env.DB.prepare('SELECT id, comite, numero, vaga, segmento, instituicao FROM cadeiras WHERE comite = ? ORDER BY numero, ordem').bind(r.comite),
-    env.DB.prepare('SELECT * FROM presencas WHERE reuniao_id = ? ORDER BY checkin_em').bind(r.id)
+    env.DB.prepare('SELECT * FROM presencas WHERE reuniao_id = ? ORDER BY checkin_em').bind(r.id),
+    env.DB.prepare(`SELECT lower(r.email) email, c.id, c.vaga FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id
+      WHERE r.email <> '' AND (?1 = 'cbhto' OR c.comite = ?1)`).bind(r.comite)
   ]);
   const respostas = pres.results.filter(p => p.resposta).map(p => ({ chave: p.chave, nome: p.nome, entidade: p.entidade, resposta: p.resposta, respondido_em: p.respondido_em, presente: !!p.checkin_em }));
+  const porCadeira = {}; for (const c of cads.results) porCadeira[c.id] = c;
+  // vale a composição de agora (aba Membros), não a da hora do check-in: mudou de suplente para titular, muda na hora
+  const atualDe = {};
+  for (const v of vinc.results) { const a = atualDe[v.email]; if (!a || (a.vaga !== 'Titular' && v.vaga === 'Titular')) atualDe[v.email] = v; }
+  const presentes = pres.results.filter(p => p.checkin_em);
+  const cadP = new Map(presentes.map(p => [p.chave, porCadeira[((p.email && atualDe[p.email.toLowerCase()]) || {}).id || p.cadeira_id] || null]));
+  const elegiveis = presentes.filter(p => p.voto_manual !== 'nao');   // o presidente pode tirar o voto de alguém
   if (conjunta) {
     // Reunião do CBHTO (todos os comitês): conta cada comitê representado por ao menos um membro presente.
-    const porCad = {}; for (const c of cads.results) porCad[c.id] = c;
-    const presentes = pres.results.filter(p => p.checkin_em), segs = {}, votantes = new Set();
+    const segs = {}, votantes = new Set();
     for (const k of COMITES) segs[k.toUpperCase()] = { total: 1, comVoto: 0 };
-    for (const p of presentes) { const c = porCad[p.cadeira_id]; if (c && !segs[c.comite.toUpperCase()].comVoto) { segs[c.comite.toUpperCase()].comVoto = 1; votantes.add(p.chave); } }
+    for (const p of elegiveis) { const c = cadP.get(p.chave); if (c && !segs[c.comite.toUpperCase()].comVoto) { segs[c.comite.toUpperCase()].comVoto = 1; votantes.add(p.chave); } }
     const comVoto = Object.values(segs).filter(s => s.comVoto).length, total = COMITES.length, necessario = r.quorum || Math.floor(total / 2) + 1;
-    const lista = presentes.map(p => { const c = porCad[p.cadeira_id];
+    const lista = presentes.map(p => { const c = cadP.get(p.chave);
       return { chave: p.chave, nome: p.nome, entidade: p.entidade, checkin_em: p.checkin_em, modo: p.checkin_modo, papel: c ? `${c.vaga} – ${c.comite.toUpperCase()}` : 'Convidado(a)',
-        numero: c ? c.numero : null, instituicao: c ? c.instituicao : '', segmento: c ? c.segmento : '', vota: votantes.has(p.chave) }; });
+        numero: c ? c.numero : null, instituicao: c ? c.instituicao : '', segmento: c ? c.segmento : '', vota: votantes.has(p.chave), manual: p.voto_manual || '', assento: c ? 'c:' + c.comite : null }; });
     return { conjunta: true, unidade: 'comitês representados', total, comVoto, necessario, atingido: comVoto >= necessario, segmentos: segs, presentes: lista,
       ausentes: Object.entries(segs).filter(([, s]) => !s.comVoto).map(([k]) => ({ numero: '', segmento: '', instituicao: k })), respostas, convidados: lista.filter(p => !p.numero).length };
   }
-  const assentos = new Map(), porCadeira = {};
+  // Cada vaga de titular é um voto; o suplente (do mesmo número, de preferência do mesmo segmento) vota na falta do seu titular.
+  // Se o número só tem suplentes preenchidos, cada suplente ocupa a vaga.
+  const grupos = new Map();
   for (const c of cads.results) {
-    porCadeira[c.id] = c;
-    if (!assentos.has(c.numero)) assentos.set(c.numero, { numero: c.numero, segmento: c.segmento, titular: null, suplente: null });
-    assentos.get(c.numero)[c.vaga === 'Suplente' ? 'suplente' : 'titular'] = c;
+    if (!c.instituicao) continue;
+    const g = grupos.get(c.numero) || { t: [], s: [] }; grupos.set(c.numero, g);
+    (c.vaga === 'Suplente' ? g.s : g.t).push(c);
   }
-  const validos = [...assentos.values()].filter(a => (a.titular && a.titular.instituicao) || (a.suplente && a.suplente.instituicao));
-  const presentes = pres.results.filter(p => p.checkin_em);
-  const naCadeira = id => presentes.filter(p => p.cadeira_id === id);
-  const votantes = new Set(), segs = {};
+  const vagas = [], vagaDaCadeira = {};
+  for (const [numero, g] of grupos) {
+    const prim = g.t.length ? g.t : g.s, sup = g.t.length ? g.s.slice() : [];
+    for (const t of prim) {
+      let i = sup.findIndex(x => x.segmento === t.segmento); if (i < 0) i = 0;
+      const su = sup.length ? sup.splice(i, 1)[0] : null, chave = 's:' + t.id;
+      vagas.push({ chave, numero, segmento: t.segmento, titular: t, suplente: su });
+      vagaDaCadeira[t.id] = chave; if (su) vagaDaCadeira[su.id] = chave;
+    }
+  }
+  const naCadeira = id => elegiveis.filter(p => { const c = cadP.get(p.chave); return c && c.id === id; });
+  const votantes = new Set(), assentoDe = {}, segs = {};
   let comVoto = 0; const ausentes = [];
-  for (const a of validos) {
+  for (const a of vagas) {
     const s = segs[a.segmento] = segs[a.segmento] || { total: 0, comVoto: 0 }; s.total++;
-    const t = a.titular ? naCadeira(a.titular.id) : [], su = a.suplente ? naCadeira(a.suplente.id) : [];
-    const quem = t[0] || su[0];
-    if (quem) { comVoto++; s.comVoto++; votantes.add(quem.chave); }
-    else ausentes.push({ numero: a.numero, segmento: a.segmento, instituicao: (a.titular && a.titular.instituicao) || (a.suplente && a.suplente.instituicao) || '' });
+    const quem = naCadeira(a.titular.id)[0] || (a.suplente && naCadeira(a.suplente.id)[0]);
+    if (quem) { comVoto++; s.comVoto++; votantes.add(quem.chave); assentoDe[quem.chave] = a.chave; }
+    else ausentes.push({ numero: a.numero, segmento: a.segmento, instituicao: a.titular.instituicao || (a.suplente && a.suplente.instituicao) || '' });
   }
-  const total = validos.length, necessario = r.quorum || Math.floor(total / 2) + 1;
+  // voto liberado manualmente pelo presidente (ex.: composição desatualizada)
+  for (const p of elegiveis) if (p.voto_manual === 'sim' && !votantes.has(p.chave)) {
+    votantes.add(p.chave); assentoDe[p.chave] = 'p:' + p.chave; comVoto++;
+    const c = cadP.get(p.chave); if (c && segs[c.segmento]) segs[c.segmento].comVoto++;
+  }
+  const total = vagas.length, necessario = r.quorum || Math.floor(total / 2) + 1;
   const lista = presentes.map(p => {
-    const c = porCadeira[p.cadeira_id];
+    const c = cadP.get(p.chave);
     return { chave: p.chave, nome: p.nome, entidade: p.entidade, checkin_em: p.checkin_em, modo: p.checkin_modo,
-      papel: c ? c.vaga : 'Convidado(a)', numero: c ? c.numero : null, instituicao: c ? c.instituicao : '', segmento: c ? c.segmento : '', vota: votantes.has(p.chave) };
+      papel: c ? c.vaga : 'Convidado(a)', numero: c ? c.numero : null, instituicao: c ? c.instituicao : '', segmento: c ? c.segmento : '', vota: votantes.has(p.chave), manual: p.voto_manual || '',
+      assento: assentoDe[p.chave] || (c && vagaDaCadeira[c.id]) || (c || p.voto_manual === 'sim' ? 'p:' + p.chave : null) };
   });
   return {
     unidade: 'cadeiras com voto', total, comVoto, necessario, atingido: total > 0 && comVoto >= necessario,
@@ -167,8 +190,40 @@ export async function rotaReunioes(id, m, request, env, u) {
     const s = await situacao(env, r);
     const ev = await env.DB.prepare('SELECT tipo, quando, dados, autor FROM reuniao_eventos WHERE reuniao_id = ? ORDER BY quando').bind(r.id).all();
     const eventos = ev.results.map(e => Object.assign({ tipo: e.tipo, quando: e.quando }, JSON.parse(e.dados || '{}')));
-    return json(Object.assign({ reuniao: r, eventos, espera: ESPERA_MIN, apelido: await gerarApelido(env, r) }, s,
+    return json(Object.assign({ reuniao: r, eventos, espera: ESPERA_MIN, apelido: await gerarApelido(env, r), votacoes: await votacoesDa(env, r.id, s) }, s,
       r.status === 'aberta' ? await codigoAtual(env, r.id) : {}));
+  }
+  // Votações: o presidente coloca um ponto em votação; cada assento com voto (titular, ou suplente sem o titular) vota uma vez.
+  if (m === 'POST' && sub === 'votacao') {
+    if (r.status !== 'aberta') return erro('Abra a reunião para colocar pontos em votação.');
+    const vid = partes[2], acao = partes[3];
+    if (!vid) {
+      const titulo = texto((await corpo(request)).titulo, 300);
+      if (titulo.length < 3) return erro('Escreva o que será votado.');
+      const ja = await env.DB.prepare("SELECT id FROM votacoes WHERE reuniao_id = ? AND status = 'aberta'").bind(r.id).first();
+      if (ja) return erro('Já há uma votação aberta. Encerre-a antes de abrir outra.');
+      const n = (await env.DB.prepare('SELECT COUNT(*) n FROM votacoes WHERE reuniao_id = ?').bind(r.id).first()).n + 1;
+      const nid = novoId('v');
+      await env.DB.prepare("INSERT INTO votacoes (id, reuniao_id, ordem, titulo, status, criado_em, autor) VALUES (?,?,?,?, 'aberta', ?, ?)").bind(nid, r.id, n, titulo, agora(), u.email).run();
+      await registrar(env, u, 'abriu votação', 'reunião', r.id, `${titulo} – ${r.titulo}`);
+      return json({ ok: true, id: nid });
+    }
+    const v = await env.DB.prepare('SELECT * FROM votacoes WHERE id = ? AND reuniao_id = ?').bind(vid, r.id).first();
+    if (!v) return erro('Votação não encontrada.', 404);
+    if (acao === 'encerrar') {
+      if (v.status !== 'aberta') return erro('Esta votação já foi encerrada.');
+      const s = await situacao(env, r), res = (await votacoesDa(env, r.id, s)).find(x => x.id === v.id);
+      await env.DB.prepare("UPDATE votacoes SET status='encerrada', encerrada_em=?, resultado=? WHERE id=?")
+        .bind(agora(), JSON.stringify({ favor: res.favor, contra: res.contra, abstencao: res.abstencao, aptos: res.aptos, resultado: res.resultado }), v.id).run();
+      await registrar(env, u, 'encerrou votação', 'reunião', r.id, `${v.titulo}: ${res.resultado}`);
+      return json({ ok: true });
+    }
+    if (acao === 'cancelar') {
+      await env.DB.batch([env.DB.prepare('DELETE FROM votos WHERE votacao_id = ?').bind(v.id), env.DB.prepare('DELETE FROM votacoes WHERE id = ?').bind(v.id)]);
+      await registrar(env, u, 'cancelou votação', 'reunião', r.id, v.titulo);
+      return json({ ok: true });
+    }
+    return erro('Operação não permitida.', 405);
   }
   // Verificação de quórum (regimento: até 3 chamadas, com 5 minutos de espera entre elas).
   // Depois da 3ª sem quórum, o presidente decide: continuar com os presentes ou encerrar por falta de quórum.
@@ -192,14 +247,16 @@ export async function rotaReunioes(id, m, request, env, u) {
       await registrar(env, u, `fez a ${n}ª verificação de quórum (${s.atingido ? 'com' : 'sem'} quórum)`, 'reunião', r.id, r.titulo);
       return json({ ok: true, n, atingido: s.atingido });
     }
-    if (verif.length < 3 || verif.some(v => v.atingido)) return erro('Esta decisão só é possível depois da 3ª verificação sem quórum.');
+    // a verificação é opcional: o presidente pode decidir a qualquer momento
     if (sub === 'continuar') {
       if (decidido) return erro('A reunião já foi instalada.');
-      await gravar('continua_sem_quorum', foto);
-      await registrar(env, u, 'continuou a reunião sem quórum, com os presentes', 'reunião', r.id, r.titulo);
-      return json({ ok: true });
+      if (s.atingido) await gravar('instalada', Object.assign({ n: 0 }, foto));
+      else await gravar('continua_sem_quorum', Object.assign({ verificacoes: verif.length }, foto));
+      await registrar(env, u, s.atingido ? 'instalou a reunião com quórum' : 'continuou a reunião sem quórum, com os presentes', 'reunião', r.id, r.titulo);
+      return json({ ok: true, atingido: s.atingido });
     }
-    await gravar('encerrada_sem_quorum', foto);
+    if (s.atingido) return erro('Há quórum neste momento. Não é possível encerrar por falta de quórum.');
+    await gravar('encerrada_sem_quorum', Object.assign({ verificacoes: verif.length }, foto));
     await env.DB.prepare("UPDATE reunioes SET status='encerrada', encerrada_em=? WHERE id=?").bind(t, r.id).run();
     await registrar(env, u, 'encerrou a reunião por falta de quórum', 'reunião', r.id, r.titulo);
     return json({ ok: true });
@@ -245,6 +302,15 @@ export async function rotaReunioes(id, m, request, env, u) {
     if (nome.length < 3) return erro('Escreva o nome do convidado.');
     await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, nome, entidade, checkin_em, checkin_modo, checkin_por) VALUES (?,?,?,?,?, 'manual', ?)`)
       .bind(r.id, 'conv:' + novoId(''), nome, entidade, t, u.email).run();
+    return json({ ok: true });
+  }
+  if (m === 'POST' && sub === 'voto') {   // a mesa corrige quem vota: 'sim' libera, 'nao' tira, '' volta à regra automática
+    if (r.status === 'encerrada') return erro('Reabra a reunião para alterar quem vota.');
+    const b = await corpo(request), chave = texto(b.chave, 200), voto = ['sim', 'nao'].includes(b.voto) ? b.voto : null;
+    const p = await env.DB.prepare('SELECT nome FROM presencas WHERE reuniao_id = ? AND chave = ? AND checkin_em IS NOT NULL').bind(r.id, chave).first();
+    if (!p) return erro('Presença não encontrada.', 404);
+    await env.DB.prepare('UPDATE presencas SET voto_manual = ? WHERE reuniao_id = ? AND chave = ?').bind(voto, r.id, chave).run();
+    await registrar(env, u, voto === 'sim' ? 'liberou voto' : voto === 'nao' ? 'marcou sem voto' : 'voltou voto à regra automática', 'reunião', r.id, `${p.nome} – ${r.titulo}`);
     return json({ ok: true });
   }
   if (m === 'DELETE' && sub === 'presenca') {
@@ -332,4 +398,54 @@ export async function registrarPresenca(env, s, cad, tiquete, reuniao) {
     checkin_em=COALESCE(presencas.checkin_em, excluded.checkin_em), checkin_modo=COALESCE(presencas.checkin_modo, excluded.checkin_modo)`)
     .bind(r.id, s.email, s.email, cad.nome, cad.entidade, c ? c.id : null, agora(), modo).run();
   return { reuniao: publica(r), cadeira: c };
+}
+
+// ---------- votações ----------
+const VOTOS = { favor: 'A favor', contra: 'Contra', abstencao: 'Abstenção' };
+function semVoto(me) {
+  if (!me) return 'Registre a sua presença para votar.';
+  if (me.vota) return '';
+  if (me.manual === 'nao') return 'A mesa marcou a sua participação como sem voto.';
+  if (!me.assento) return 'Convidados não votam.';
+  return 'O titular desta cadeira está presente: o voto é dele. Se houver engano, peça à mesa para liberar o seu voto.';
+}
+function apurar(favor, contra) { return favor > contra ? 'Aprovado' : favor < contra ? 'Rejeitado' : 'Empate'; }
+
+export async function votacoesDa(env, reuniaoId, s) {
+  const [vs, vt] = await env.DB.batch([
+    env.DB.prepare('SELECT * FROM votacoes WHERE reuniao_id = ? ORDER BY ordem').bind(reuniaoId),
+    env.DB.prepare('SELECT v.votacao_id, v.voto, COUNT(*) n FROM votos v JOIN votacoes x ON x.id = v.votacao_id WHERE x.reuniao_id = ? GROUP BY v.votacao_id, v.voto').bind(reuniaoId)
+  ]);
+  return vs.results.map(v => {
+    if (v.status === 'encerrada' && v.resultado) return Object.assign({ id: v.id, ordem: v.ordem, titulo: v.titulo, status: v.status, encerrada_em: v.encerrada_em }, JSON.parse(v.resultado));
+    const c = k => (vt.results.find(x => x.votacao_id === v.id && x.voto === k) || { n: 0 }).n;
+    const favor = c('favor'), contra = c('contra'), abstencao = c('abstencao');
+    return { id: v.id, ordem: v.ordem, titulo: v.titulo, status: v.status, favor, contra, abstencao, aptos: s ? s.comVoto : null, resultado: apurar(favor, contra) };
+  });
+}
+
+// situação da votação para o participante (Sala de Reuniões)
+export async function votacaoParaMim(env, idOuApelido, email) {
+  const r = await buscar(env, idOuApelido);
+  if (!r || r.status !== 'aberta') return { aberta: false };
+  const s = await situacao(env, r), me = s.presentes.find(p => p.chave === email);
+  const lista = await votacoesDa(env, r.id, s);
+  const atual = lista.find(v => v.status === 'aberta'), ultima = lista.filter(v => v.status === 'encerrada').pop() || null;
+  let meuVoto = '';
+  if (atual && me && me.assento) { const x = await env.DB.prepare('SELECT voto, chave FROM votos WHERE votacao_id = ? AND assento = ?').bind(atual.id, me.assento).first(); if (x) meuVoto = x.chave === email ? x.voto : 'outro'; }
+  const motivo = semVoto(me);
+  return { aberta: true, reuniao: r.id, votacao: atual ? { id: atual.id, ordem: atual.ordem, titulo: atual.titulo } : null, podeVotar: !motivo, motivo, meuVoto, ultima: ultima ? { titulo: ultima.titulo, favor: ultima.favor, contra: ultima.contra, abstencao: ultima.abstencao, resultado: ultima.resultado } : null };
+}
+
+export async function votar(env, s, votacaoId, voto) {
+  if (!VOTOS[voto]) throw new Error('Voto inválido.');
+  const v = await env.DB.prepare('SELECT * FROM votacoes WHERE id = ?').bind(String(votacaoId || '').slice(0, 40)).first();
+  if (!v || v.status !== 'aberta') throw new Error('Esta votação já foi encerrada.');
+  const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(v.reuniao_id).first();
+  const sit = await situacao(env, r), me = sit.presentes.find(p => p.chave === s.email);
+  const motivo = semVoto(me); if (motivo) throw new Error(motivo);
+  await env.DB.prepare(`INSERT INTO votos (votacao_id, assento, chave, nome, voto, quando) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(votacao_id, assento) DO UPDATE SET chave=excluded.chave, nome=excluded.nome, voto=excluded.voto, quando=excluded.quando`)
+    .bind(v.id, me.assento, s.email, me.nome, voto, agora()).run();
+  return votacaoParaMim(env, r.id, s.email);
 }

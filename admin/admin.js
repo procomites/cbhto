@@ -16,7 +16,16 @@
   const CATS_GERAIS = ['Atas', 'Resoluções e deliberações', 'Legislação', 'Câmaras técnicas', 'Listas de membros', 'Planos de bacia', 'Publicações'];
   const STATUS = { publicado: 'Publicado', pendente: 'Aguardando aprovação', recusado: 'Recusado', removido: 'Retirado do site' };
   const PERFIL = { admin: 'Administrador', presidente: 'Presidente', secretario: 'Secretário(a)' };
-  let EU = null, ABA = 'noticias', LEGADO = null;
+  // a aba (e a tela dentro dela) fica no endereço (#reunioes/painel/ID): ao atualizar a página, volta ao mesmo lugar
+  let EU = null, ABA = location.hash.slice(1).split('/')[0] || 'noticias', LEGADO = null;
+  window.addEventListener('beforeunload', () => { try { sessionStorage.setItem('cbhto_rolagem', location.hash + '|' + Math.round(scrollY)); } catch { } });
+  function voltarRolagem() {
+    let s = ''; try { s = sessionStorage.getItem('cbhto_rolagem') || ''; sessionStorage.removeItem('cbhto_rolagem'); } catch { }
+    const [h, y] = s.split('|'); if (h !== location.hash || !(+y > 0)) return;
+    let n = 0; const t = setInterval(() => {   // espera o conteúdo carregar para ter altura suficiente
+      if (document.documentElement.scrollHeight >= +y + innerHeight * 0.5 || ++n > 30) { clearInterval(t); scrollTo(0, +y); }
+    }, 150);
+  }
 
   /* ---------- utilidades ---------- */
   function aviso(msg, erro) {
@@ -70,7 +79,9 @@
         <div class="quem"><b>${esc(EU.nome || EU.email)}</b>${esc(EU.nomePerfil || PERFIL[EU.perfil])}${nomeComite ? ' · ' + nomeComite : ''}</div>
         <a href="/" target="_blank" rel="noopener">Ver o site</a><a href="/cdn-cgi/access/logout">Sair</a></header>
       <nav class="abas" id="abas"></nav><div id="notif"></div><main id="tela"></main>`;
-    await montarAbas(); abrir(ABA);
+    await montarAbas();
+    if (!$$('#abas button').some(b => b.dataset.aba === ABA)) ABA = 'noticias';
+    abrir(ABA, true); voltarRolagem();
   }
   async function montarAbas() {
     let r = { pendentesNoticias: 0, pendentesDocumentos: 0 }; try { r = await api('resumo'); } catch { }
@@ -88,8 +99,10 @@
     $('#abas').innerHTML = abas.map(a => `<button data-aba="${a[0]}" class="${a[0] === ABA ? 'ativo' : ''}">${ICONES[a[0]] || ''}${a[1]}</button>`).join('');
     $$('#abas button').forEach(b => b.onclick = () => abrir(b.dataset.aba));
   }
-  function abrir(aba) {
-    ABA = aba; $$('#abas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
+  function abrir(aba, manterEndereco) {
+    ABA = aba;
+    if (!manterEndereco || location.hash.slice(1).split('/')[0] !== aba) history.replaceState(null, '', '#' + aba);
+$$('#abas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
     ({ noticias: () => telaConteudo('noticias'), documentos: () => telaConteudo('documentos'), aprovacoes: telaAprovacoes, usuarios: telaUsuarios, historico: telaHistorico,
       aparencia: () => window.PAINEL_TELAS.aparencia(), paginas: () => window.PAINEL_TELAS.paginas(), agenda: () => window.PAINEL_TELAS.agenda(), membros: () => window.PAINEL_TELAS.membros(), reunioes: () => window.PAINEL_TELAS.reunioes(), banner: () => window.PAINEL_TELAS.banner() })[aba]();
   }

@@ -54,12 +54,17 @@ export async function preparar(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS reuniao_eventos (
       id INTEGER PRIMARY KEY AUTOINCREMENT, reuniao_id TEXT, tipo TEXT, quando TEXT, dados TEXT, autor TEXT)`),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_eventos_reuniao ON reuniao_eventos (reuniao_id)'),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS votacoes (
+      id TEXT PRIMARY KEY, reuniao_id TEXT, ordem INTEGER, titulo TEXT, status TEXT, criado_em TEXT, encerrada_em TEXT, resultado TEXT, autor TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS votos (
+      votacao_id TEXT, assento TEXT, chave TEXT, nome TEXT, voto TEXT, quando TEXT, PRIMARY KEY (votacao_id, assento))`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_votacoes_reuniao ON votacoes (reuniao_id)'),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sugestoes (
       id TEXT PRIMARY KEY, banner TEXT, lado TEXT, src TEXT, foco TEXT, titulo TEXT, credito TEXT,
       autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`)
   ]);
   // colunas acrescentadas depois da criação da tabela (o erro "coluna já existe" é esperado)
-  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
+  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT', 'ALTER TABLE presencas ADD COLUMN voto_manual TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
   pronto = true;
 }
 export const agora = () => new Date().toISOString();

@@ -162,3 +162,11 @@ td .meta{font-size:.85rem}
 .verifs .ok{color:var(--verde);font-weight:700}.verifs .nao{color:var(--vermelho);font-weight:700}
 .q-decisao{font-weight:600;color:var(--marinho);margin:6px 0 10px}.q-decisao:empty{display:none}
 .link-curto{font-family:ui-monospace,Consolas,monospace;font-size:.8rem;color:var(--azul);margin-top:3px;user-select:all;word-break:break-all}
+.votacao-atual{border:2px solid var(--azul);border-radius:12px;padding:12px 16px;background:#f6f9fd}
+.votacao-atual h3{margin:2px 0 10px;color:var(--marinho)}
+.votos-res{display:grid;gap:6px;max-width:560px}
+.votos-res>div{display:grid;grid-template-columns:90px 36px 1fr;align-items:center;gap:8px}
+.votos-res i{display:block;height:12px;border-radius:99px;min-width:2px}
+.votos-res .bf{background:var(--verde)}.votos-res .bc{background:var(--vermelho)}.votos-res .ba{background:#8a94a6}
+
+.link-voto{background:none;border:0;padding:2px 0;color:#0b5cad;text-decoration:underline;cursor:pointer;font:inherit;font-size:13px}

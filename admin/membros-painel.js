@@ -11,6 +11,7 @@
 
   async function telaMembros() {
     const { $, esc, admin, EU, COMITES, porId } = P(), tela = $('#tela');
+    if (!COMITE && admin()) { try { COMITE = sessionStorage.getItem('cbhto_mb_comite'); } catch { } if (!COMITES.some(c => c.id === COMITE)) COMITE = null; }
     if (!COMITE) COMITE = admin() ? COMITES[0].id : EU.comite;
     tela.innerHTML = `<h1>Membros</h1>
       <p class="sub">Cadeiras de titular e suplente e os representantes de cada instituição. O que for alterado aqui aparece na aba Membros da página do comitê.${admin() ? '' : EU.perfil === 'presidente' ? '' : ' Somente o presidente do comitê e o administrador podem alterar.'}</p>
@@ -18,7 +19,7 @@
         <input type="search" id="mb-busca" placeholder="Buscar instituição ou pessoa…" aria-label="Buscar">
         <span id="mb-acoes"></span></div>
       <div id="mb-resumo"></div><div id="mb-cadastros"></div><div id="mb-lista"><div class="cartao"><div class="vazio">Carregando…</div></div></div>`;
-    if ($('#mb-comite')) $('#mb-comite').onchange = e => { COMITE = e.target.value; carregar(); };
+    if ($('#mb-comite')) $('#mb-comite').onchange = e => { COMITE = e.target.value; try { sessionStorage.setItem('cbhto_mb_comite', COMITE); } catch { } carregar(); };
     $('#mb-busca').oninput = () => desenhar();
     carregar();
   }
