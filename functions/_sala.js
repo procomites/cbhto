@@ -25,6 +25,9 @@ async function chave(env) {
   return chaveCache;
 }
 
+// assinatura curta (HMAC) para códigos de presença e tíquetes
+export async function assinar(env, txt) { return b64u(await crypto.subtle.sign('HMAC', await chave(env), enc.encode(txt))); }
+
 export async function criarSessao(env, email, nome) {
   const carga = b64u(enc.encode(JSON.stringify({ e: email, n: nome, x: Math.floor(Date.now() / 1000) + DIAS * 86400 })));
   const ass = b64u(await crypto.subtle.sign('HMAC', await chave(env), enc.encode(carga)));

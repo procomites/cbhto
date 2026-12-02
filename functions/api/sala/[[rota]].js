@@ -3,6 +3,7 @@
 import { json, erro, preparar, texto, agora, COMITES } from '../../_lib.js';
 import { verificarGoogle } from '../../_google.js';
 import { criarSessao, sairSessao, lerSessao, cpfValido, cpfParcial, vinculosDo, registrarUsoGoogle } from '../../_sala.js';
+import { gerarTiquete, umaReuniao, reunioesDoParticipante, responder, registrarPresenca } from '../../_reunioes.js';
 
 async function corpo(request) { try { return await request.json(); } catch { return {}; } }
 
@@ -33,9 +34,36 @@ export async function onRequest({ request, env, params }) {
     }
     if (rota === 'sair' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': sairSessao() });
 
+    // QR Code lido: troca o código (válido por pouco tempo) por um tíquete de 30 minutos, antes mesmo do login
+    if (rota === 'tiquete' && m === 'POST') {
+      const t = await gerarTiquete(env, (await corpo(request)).codigo);
+      if (!t) return erro('Este QR Code expirou. Leia de novo o código projetado na reunião.', 400);
+      const r = await umaReuniao(env, t.split('.')[0]);
+      return json({ tiquete: t, reuniao: r });
+    }
+
     const s = await lerSessao(request, env);
     if (rota === 'eu' && m === 'GET') return json(s ? await estado(env, s) : { logado: false });
     if (!s) return erro('Entre com a sua conta Google.', 401);
+
+    if (rota === 'reunioes' && m === 'GET') {
+      const c = await env.DB.prepare('SELECT comite FROM cadastros WHERE email = ?').bind(s.email).first();
+      return json(await reunioesDoParticipante(env, s.email, c));
+    }
+    if (rota.startsWith('reuniao/') && m === 'GET') {
+      const r = await umaReuniao(env, rota.slice(8), s.email);
+      return r ? json(r) : erro('Reunião não encontrada.', 404);
+    }
+    if (rota === 'responder' || rota === 'presenca') {
+      if (m !== 'POST') return erro('Operação não permitida.', 405);
+      const cad = await env.DB.prepare('SELECT nome, entidade FROM cadastros WHERE email = ?').bind(s.email).first();
+      if (!cad) return erro('Complete o seu cadastro antes.', 400);
+      const b = await corpo(request);
+      try {
+        if (rota === 'responder') { await responder(env, s, cad, b.reuniao, b.resposta); return json(await umaReuniao(env, b.reuniao, s.email)); }
+        return json(await registrarPresenca(env, s, cad, b.tiquete));
+      } catch (e) { return erro(e.message); }
+    }
 
     if (rota === 'cadastro' && m === 'POST') {
       const b = await corpo(request);

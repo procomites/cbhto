@@ -30,8 +30,71 @@
   }
   function mostrarErro(msg) { const e = document.getElementById('sala-erro'); if (e) e.textContent = msg; else alert(msg); }
 
+  // ---------- QR Code e link da reunião ----------
+  const ARMAZ = 'cbhto_presenca';
+  const tiquete = () => { try { const t = JSON.parse(sessionStorage.getItem(ARMAZ) || 'null'); return t && t.ate > Date.now() ? t : null; } catch { return null; } };
+  const fmtData = d => d ? d.split('-').reverse().join('/') : '';
+  const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const diaSemana = d => DIAS[new Date(d + 'T12:00:00').getDay()];
+  let FOCO = null, RESULTADO = null;
+  async function lerEndereco() {
+    const q = new URLSearchParams(location.search);
+    if (q.get('r')) FOCO = q.get('r').slice(0, 40);
+    if (q.get('p')) {
+      try {
+        const j = await api('tiquete', { codigo: q.get('p') });
+        sessionStorage.setItem(ARMAZ, JSON.stringify({ t: j.tiquete, reuniao: j.reuniao, ate: Date.now() + 29 * 60e3 }));
+      } catch (e) { RESULTADO = { erro: e.message }; }
+    }
+    if (q.get('p') || q.get('r')) history.replaceState(null, '', location.pathname);
+  }
+  function avisoTiquete() {
+    const t = tiquete(); if (!t) return '';
+    return `<div class="espera"><b>Registro de presença:</b> ${esc(t.reuniao.titulo)} (${esc(sigla(t.reuniao.comite))}). Entre e complete o cadastro para confirmar a sua presença.</div>`;
+  }
+  async function concluirPresenca() {
+    const t = tiquete(); if (!t) return;
+    try { const r = await api('presenca', { tiquete: t.t }); RESULTADO = { ok: true, reuniao: r.reuniao, cadeira: r.cadeira }; }
+    catch (e) { RESULTADO = { erro: e.message }; }
+    sessionStorage.removeItem(ARMAZ);
+  }
+  function cartaoResultado() {
+    if (!RESULTADO) return '';
+    const r = RESULTADO; RESULTADO = null;
+    if (r.erro) return `<div class="cartao-sala resultado erro-box" role="alert"><h2>Presença não registrada</h2><p>${esc(r.erro)}</p></div>`;
+    const c = r.cadeira;
+    return `<div class="cartao-sala resultado ok-box" role="status"><h2>Presença registrada</h2><p><b>${esc(r.reuniao.titulo)}</b> – ${esc(sigla(r.reuniao.comite))}</p>
+      <p>${c ? `Você está na lista como <b>${esc(c.vaga.toLowerCase())}</b> da cadeira ${esc(c.numero)} (${esc(c.instituicao)}).` : 'Você está na lista como <b>convidado(a)</b>: participa da reunião, mas não vota.'}</p>
+      <p class="ajuda">Registrado em ${new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}.</p></div>`;
+  }
+
+  async function desenharReunioes() {
+    const alvo = document.getElementById('lista-reunioes'); if (!alvo) return;
+    let lista = [];
+    try { lista = await api('reunioes'); } catch (e) { alvo.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
+    if (FOCO && !lista.some(r => r.id === FOCO)) { try { const r = await api('reuniao/' + encodeURIComponent(FOCO)); if (['agendada', 'aberta'].includes(r.status)) lista.unshift(r); } catch { } }
+    if (!lista.length) { alvo.innerHTML = '<p class="em-breve">Nenhuma reunião agendada no momento. Quando o comitê marcar a próxima, ela aparece aqui para você confirmar presença.</p>'; return; }
+    alvo.innerHTML = lista.map(r => `<article class="reuniao ${r.id === FOCO ? 'foco' : ''}" data-id="${esc(r.id)}">
+        <div class="r-data"><b>${esc(r.data.slice(8))}</b><span>${esc(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+r.data.slice(5, 7) - 1])}</span></div>
+        <div class="r-info"><span class="r-comite">${esc(sigla(r.comite))} · Reunião ${esc(r.tipo || '').toLowerCase()}${r.status === 'aberta' ? ' · <em class="ao-vivo">acontecendo agora</em>' : ''}</span>
+          <h3>${esc(r.titulo)}</h3>
+          <p class="ajuda">${esc(diaSemana(r.data))}, ${fmtData(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''}</p>
+          ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Link da reunião on-line</a></p>` : ''}
+          ${r.pauta ? `<details><summary>Pauta</summary><div class="pauta">${esc(r.pauta).replace(/\n/g, '<br>')}</div></details>` : ''}
+          ${r.presente ? '<p class="presente">✔ Presença registrada</p>' : `<div class="botoes rsvp"><span>Vai participar?</span>
+            <button class="btn btn-sm ${r.resposta === 'sim' ? 'btn-azul' : 'btn-linha'}" data-resp="sim" aria-pressed="${r.resposta === 'sim'}">Vou participar</button>
+            <button class="btn btn-sm ${r.resposta === 'nao' ? 'btn-azul' : 'btn-linha'}" data-resp="nao" aria-pressed="${r.resposta === 'nao'}">Não poderei</button></div>
+            ${r.status === 'aberta' ? '<p class="ajuda">Para registrar a presença, leia com a câmera do celular o QR Code projetado na reunião.</p>' : ''}`}
+        </div></article>`).join('');
+    alvo.querySelectorAll('button[data-resp]').forEach(b => b.onclick = async () => {
+      const id = b.closest('.reuniao').dataset.id;
+      try { await api('responder', { reuniao: id, resposta: b.dataset.resp }); FOCO = id; desenharReunioes(); }
+      catch (e) { alert(e.message); }
+    });
+  }
+
   function telaEntrar() {
-    el.innerHTML = `<div class="cartao-sala"><h2>Entre com a sua conta Google</h2>
+    el.innerHTML = `${cartaoResultado()}<div class="cartao-sala">${avisoTiquete()}<h2>Entre com a sua conta Google</h2>
       <p>A Sala de Reuniões é o espaço dos membros dos comitês para confirmar presença, registrar a participação nas reuniões, votar os pontos de pauta e assinar as listas de presença e as atas.</p>
       <ol class="passos"><li>Entre com a sua conta Google.</li><li>Complete o cadastro uma única vez: nome completo, entidade, CPF e data de nascimento.</li><li>O comitê confere e liga o seu cadastro à sua cadeira de titular ou suplente.</li></ol>
       <div id="g-botao" style="margin:22px 0 6px"></div><p id="sala-erro" class="erro" role="alert"></p>
@@ -41,7 +104,7 @@
 
   function telaCadastro(editar) {
     const c = EST.cadastro || {};
-    el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>${editar ? 'Alterar meus dados' : 'Complete o seu cadastro'}</h2><span class="ajuda">${esc(EST.email)}</span></div>
+    el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>${editar ? 'Alterar meus dados' : 'Complete o seu cadastro'}</h2><span class="conta"><span class="ajuda">${esc(EST.email)}</span> <button type="button" class="link-btn" id="c-trocar">Não é você? Entrar com outra conta</button></span></div>
       <p class="ajuda" style="margin-top:0">Esses dados identificam você nas listas de presença e nas assinaturas. CPF e data de nascimento não são publicados.</p>
       <form id="f-cad" novalidate>
         <div><label for="c-nome">Nome completo</label><input id="c-nome" maxlength="120" autocomplete="name" value="${esc(c.nome || EST.nomeGoogle || '')}" required></div>
@@ -58,6 +121,7 @@
     const cpf = document.getElementById('c-cpf');
     cpf.oninput = () => { let d = cpf.value.replace(/\D/g, '').slice(0, 11); cpf.value = d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'); };
     if (editar) document.getElementById('c-cancelar').onclick = desenhar;
+    document.getElementById('c-trocar').onclick = sair;
     document.getElementById('f-cad').onsubmit = async ev => {
       ev.preventDefault();
       const b = { nome: val('c-nome'), entidade: val('c-ent'), comite: val('c-com'), cpf: val('c-cpf'), manterCpf: !!c.cpf, nascimento: val('c-nasc'), telefone: val('c-tel'), aceite: document.getElementById('c-aceite').checked };
@@ -75,16 +139,24 @@
     el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>Olá, ${esc(c.nome.split(' ')[0])}!</h2><span class="botoes"><button class="btn btn-sm btn-linha" id="b-editar">Alterar meus dados</button><button class="btn btn-sm btn-linha" id="b-sair">Sair</button></span></div>
         <dl><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Entidade</dt><dd>${esc(c.entidade)}</dd><dt>E-mail</dt><dd>${esc(EST.email)}</dd><dt>CPF</dt><dd>${esc(c.cpf)}</dd></dl></div>
       <div class="cartao-sala"><h2>Minha cadeira</h2>${vinc}</div>
-      <div class="cartao-sala"><h2>Reuniões</h2><p class="em-breve">Em breve, aqui aparecem as reuniões do seu comitê para confirmar presença, registrar a participação, votar e assinar.</p></div>`;
+      <div class="cartao-sala"><h2>Reuniões</h2><div id="lista-reunioes"><p class="ajuda">Carregando…</p></div></div>`;
+    el.insertAdjacentHTML('afterbegin', cartaoResultado());
     document.getElementById('b-editar').onclick = () => telaCadastro(true);
-    document.getElementById('b-sair').onclick = async () => { await api('sair', {}).catch(() => { }); if (window.google && google.accounts) google.accounts.id.disableAutoSelect(); EST = { logado: false }; desenhar(); };
+    document.getElementById('b-sair').onclick = sair;
+    desenharReunioes();
+  }
+  async function sair() {
+    await api('sair', {}).catch(() => { });
+    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    EST = { logado: false }; desenhar(); window.scrollTo(0, 0);
   }
 
-  function desenhar() {
+  async function desenhar() {
     if (!EST || !EST.logado) return telaEntrar();
     if (!EST.cadastro) return telaCadastro(false);
+    if (tiquete()) await concluirPresenca();
     telaPainel();
   }
 
-  api('eu').then(j => { EST = j; desenhar(); }).catch(() => { EST = { logado: false }; desenhar(); });
+  lerEndereco().then(() => api('eu')).then(j => { EST = j; desenhar(); }).catch(() => { EST = { logado: false }; desenhar(); });
 })();
