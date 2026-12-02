@@ -86,9 +86,9 @@
   }
   function itemDoc(d, mostrarComite) {
     const [cls, rot] = tipoArq(d.arquivo || '');
-    const info = [d.descricao, mostrarComite && porId[d.comite] ? porId[d.comite].sigla : ''].filter(Boolean).join(' · ');
+    const info = d.descricao || '', cm = mostrarComite ? porId[d.comite] : null;
     return `<a class="doc" href="${esc(d.arquivo)}" target="_blank" rel="noopener"><span class="tipo ${cls}">${rot}</span>
-      <span class="txt"><b>${esc(d.titulo || 'Documento')}</b>${info ? `<small>${esc(info)}</small>` : ''}</span><span class="baixar">${cls === 'link' ? I.ext : I.baixar}</span></a>`;
+      <span class="txt"><b>${cm ? `<span class="chip" style="--c:${cm.cor}">${cm.sigla}</span> ` : ''}${esc(d.titulo || 'Documento')}</b>${info ? `<small>${esc(info)}</small>` : ''}</span><span class="baixar">${cls === 'link' ? I.ext : I.baixar}</span></a>`;
   }
   function listaPorAno(docs, mostrarComite) {
     if (!docs.length) return '<div class="vazio">Ainda não há documentos nesta pasta.</div>';
@@ -104,10 +104,15 @@
     function desenha() {
       const g = grupos.find(x => x.id === atual);
       alvo.innerHTML = `<div class="pastas">${grupos.map(x => `<button class="pasta${x.id === atual ? ' ativa' : ''}${x.docs.length ? '' : ' vazia'}" data-p="${x.id}">${I.pasta}<span><b>${esc(x.nome)}</b><small>${x.docs.length} documento${x.docs.length === 1 ? '' : 's'}</small></span></button>`).join('')}</div>
-        <div class="filtros"><input type="search" placeholder="Buscar em ${esc(g ? g.nome : 'documentos')}…" aria-label="Buscar documentos"></div><div class="lista-docs"></div>${extra ? extra(atual) : ''}`;
-      const lista = $('.lista-docs', alvo), busca = $('input', alvo);
-      const filtra = () => { const t = busca.value.toLowerCase(); lista.innerHTML = listaPorAno((g ? g.docs : []).filter(d => !t || (d.titulo + ' ' + (d.descricao || '')).toLowerCase().includes(t)), g && g.mostrarComite); };
-      busca.addEventListener('input', filtra); filtra();
+        <div class="filtros"><input type="search" placeholder="Buscar em ${esc(g ? g.nome : 'documentos')}…" aria-label="Buscar documentos">${g && g.mostrarComite ? `<select aria-label="Filtrar por comitê"><option value="">Todos os comitês</option>${g.docs.some(d => !porId[d.comite]) ? '<option value="geral">CBHTO (geral)</option>' : ''}${COMITES.filter(c => g.docs.some(d => d.comite === c.id)).map(c => `<option value="${c.id}">${c.sigla} – ${esc(c.curto)}</option>`).join('')}</select>` : ''}<span class="total-docs"></span></div><div class="lista-docs"></div>${extra ? extra(atual) : ''}`;
+      const lista = $('.lista-docs', alvo), busca = $('input', alvo), selC = $('.filtros select', alvo), tot = $('.total-docs', alvo);
+      const filtra = () => {
+        const t = busca.value.toLowerCase(), c = selC ? selC.value : '';
+        const r = (g ? g.docs : []).filter(d => (!t || (d.titulo + ' ' + (d.descricao || '')).toLowerCase().includes(t)) && (!c || (c === 'geral' ? !porId[d.comite] : d.comite === c)));
+        tot.textContent = r.length + (r.length === 1 ? ' documento' : ' documentos');
+        lista.innerHTML = listaPorAno(r, g && g.mostrarComite);
+      };
+      busca.addEventListener('input', filtra); if (selC) selC.addEventListener('change', filtra); filtra();
       $$('.pasta', alvo).forEach(b => b.addEventListener('click', () => { atual = b.dataset.p; desenha(); const u = new URL(location); u.searchParams.set('cat', atual); history.replaceState(null, '', u); }));
     }
     desenha();
@@ -377,14 +382,14 @@
 
   P.documentos = function () {
     const ger = docsGerais(), acervo = DOCS.filter(d => d.comite === 'acervo');
-    const grupos = CATS_GERAIS.map(k => ({ id: k[0], nome: k[1], docs: k[0] === 'acervo' ? acervo : ger.filter(d => k[2].includes(d.categoria)) }));
-    const extra = atual => {
-      const k = CATS_GERAIS.find(q => q[0] === atual);
-      if (!k || atual === 'acervo' || atual === 'publicacoes') return atual === 'acervo' ? '<p class="aviso" style="margin-top:20px">Documentos do período em que o Consórcio Ci Lago foi a entidade delegatária dos comitês (2022–2025), mantidos como acervo histórico.</p>' : '';
-      const doCom = DOCS.filter(d => porId[d.comite] && k[2].includes(d.categoria));
-      if (!doCom.length) return '';
-      return `<details class="ver-tambem"><summary>Ver também: ${k[1].toLowerCase()} publicados pelos comitês (${doCom.length})</summary>${COMITES.filter(c => doCom.some(d => d.comite === c.id)).map(c => `<div class="ano-bloco"><h3><span class="chip" style="--c:${c.cor}">${c.sigla}</span> ${esc(c.curto)}</h3>${doCom.filter(d => d.comite === c.id).map(d => itemDoc(d)).join('')}</div>`).join('')}</details>`;
-    };
+    // cada pasta reúne os documentos gerais e os publicados pelos comitês, com filtro por comitê
+    const grupos = CATS_GERAIS.map(k => {
+      if (k[0] === 'acervo') return { id: k[0], nome: k[1], docs: acervo };
+      const gerais = ger.filter(d => k[2].includes(d.categoria));
+      const doCom = k[0] === 'publicacoes' ? [] : DOCS.filter(d => porId[d.comite] && k[2].includes(d.categoria));
+      return { id: k[0], nome: k[1], docs: gerais.concat(doCom), mostrarComite: doCom.length > 0 };
+    });
+    const extra = atual => atual === 'acervo' ? '<p class="aviso" style="margin-top:20px">Documentos do período em que o Consórcio Ci Lago foi a entidade delegatária dos comitês (2022–2025), mantidos como acervo histórico.</p>' : '';
     pastas($('#pastas'), grupos, param('cat'), extra);
     const lc = $('#docs-comites');
     if (lc) lc.innerHTML = COMITES.map(c => `<a class="logo-comite" style="--c:${c.cor}" href="comite.html?c=${c.id}&s=documentos"><span class="img"><img src="${c.logo}" alt="" loading="lazy"></span><b>${c.sigla}</b><small>${docsComite(c.id).length} documentos</small></a>`).join('');

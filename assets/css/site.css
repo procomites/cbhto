@@ -525,3 +525,6 @@ a.chip:hover{color:#fff;filter:brightness(1.08)}
 }
 @media (max-width:640px){.evento{padding:14px;gap:12px}.evento .dia{width:52px}.busca{padding:0}.busca-cx{border-radius:0;max-height:100%;height:100%;width:100%}}
 .busca[hidden]{display:none}
+.total-docs{color:var(--cinza);font-size:.875rem;margin-left:auto}
+.doc b .chip{vertical-align:1px;margin-right:4px}
+.filtros select{max-width:100%}
