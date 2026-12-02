@@ -58,6 +58,8 @@ export async function preparar(env) {
       id TEXT PRIMARY KEY, banner TEXT, lado TEXT, src TEXT, foco TEXT, titulo TEXT, credito TEXT,
       autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`)
   ]);
+  // colunas acrescentadas depois da criação da tabela (o erro "coluna já existe" é esperado)
+  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
   pronto = true;
 }
 export const agora = () => new Date().toISOString();

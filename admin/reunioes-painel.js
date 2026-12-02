@@ -37,7 +37,7 @@
       $('#rn-lista').innerHTML = !l.length ? '<div class="cartao"><div class="vazio">Nenhuma reunião cadastrada. Use “+ Nova reunião”.</div></div>' :
         `<div class="cartao"><table class="responsiva"><thead><tr><th>Data</th><th>Reunião</th><th>Situação</th><th>Confirmaram</th><th>Presentes</th><th></th></tr></thead><tbody>
         ${l.map(r => `<tr data-id="${esc(r.id)}"><td><b>${fmt(r.data)}</b><div class="meta">${esc(r.hora || '')}</div></td>
-          <td>${COMITE === 'todos' ? P().chip(r.comite) + ' ' : ''}<b>${esc(r.titulo)}</b><div class="meta">${esc(r.tipo || '')}${r.local ? ' · ' + esc(r.local) : ''}</div></td>
+          <td>${COMITE === 'todos' ? P().chip(r.comite) + ' ' : ''}<b>${esc(r.titulo)}</b><div class="meta">${esc(r.tipo || '')}${r.local ? ' · ' + esc(r.local) : ''}</div>${r.apelido ? `<div class="link-curto">${esc(location.host)}/sala?r=${esc(r.apelido)}</div>` : ''}</td>
           <td><span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></td><td><span class="so-cel">Confirmaram: </span>${r.confirmados}</td><td><span class="so-cel">Presentes: </span>${r.presentes}</td>
           <td class="acoes">${r.status === 'cancelada' ? '' : `<button class="btn peq ${r.status === 'agendada' ? 'linha' : 'verde'}" data-a="painel">${r.status === 'agendada' ? 'Dia da reunião' : 'Presença e quórum'}</button>`}
             <button class="btn peq linha" data-a="link">Copiar convite</button><button class="btn peq linha" data-a="editar">Editar</button>
@@ -48,7 +48,7 @@
 
   function convite(r) {
     const s = siglaDe(r.comite);
-    return `${s} – ${r.titulo}\n${fmt(r.data)}${r.hora ? ' às ' + r.hora : ''}${r.local ? ' – ' + r.local : ''}\n\nConfirme a sua presença na Sala de Reuniões:\n${location.origin}/sala?r=${r.id}`;
+    return `${s} – ${r.titulo}\n${fmt(r.data)}${r.hora ? ' às ' + r.hora : ''}${r.local ? ' – ' + r.local : ''}\n\nConfirme a sua presença na Sala de Reuniões:\n${location.origin}/sala?r=${r.apelido || r.id}`;
   }
   async function acao(a, r) {
     const { api, aviso } = P();
@@ -165,7 +165,7 @@
       if (a === 'reabrir') return post('reabrir', null, 'Reunião reaberta.');
       if (a === 'encerrar') { if (confirm('Encerrar a reunião? Ninguém mais consegue registrar presença pelo QR Code.')) post('encerrar', null, 'Reunião encerrada.'); return; }
       if (a === 'link') {
-        const t = `Registro de presença – ${siglaDe(r.comite)} – ${r.titulo}\nEntre com a sua conta Google pelo link: ${location.origin}/sala?p=${d.linkPresenca}\nA votação também será feita na Sala de Reuniões: ${location.origin}/sala`;
+        const t = `Registro de presença – ${siglaDe(r.comite)} – ${r.titulo}\nRegistre a sua presença (entre com a conta Google):\n${location.origin}/sala?r=${d.apelido}\nA votação será feita no mesmo endereço.`;
         navigator.clipboard.writeText(t).then(() => aviso('Link copiado. Cole no chat do Google Meet.'), () => prompt('Copie o link:', t));
         return;
       }

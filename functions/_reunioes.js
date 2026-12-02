@@ -136,6 +136,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     const r = await env.DB.prepare(`SELECT r.*, (SELECT COUNT(*) FROM presencas p WHERE p.reuniao_id = r.id AND p.resposta = 'sim') confirmados,
       (SELECT COUNT(*) FROM presencas p WHERE p.reuniao_id = r.id AND p.checkin_em IS NOT NULL) presentes
       FROM reunioes r ${todos ? '' : 'WHERE r.comite = ?'} ORDER BY r.data DESC, r.hora DESC LIMIT 300`).bind(...(todos ? [] : [comite])).all();
+    for (const x of r.results) if (!x.apelido) await gerarApelido(env, x);   // reuniões criadas antes do endereço curto
     return json({ comite, reunioes: r.results });
   }
 
@@ -155,7 +156,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     await env.DB.prepare(`INSERT INTO reunioes (id, comite, titulo, tipo, data, hora, local, link, pauta, convocacao, quorum, status, agenda_id, autor, criado_em)
       VALUES (?,?,?,?,?,?,?,?,?,?,?, 'agendada', ?,?,?)`).bind(nid, comite, d.titulo, d.tipo, d.data, d.hora, d.local, d.link, d.pauta, d.convocacao, d.quorum, agendaId, u.email, t).run();
     await registrar(env, u, 'criou reunião', 'reunião', nid, d.titulo);
-    return json({ ok: true, id: nid });
+    return json({ ok: true, id: nid, apelido: await gerarApelido(env, { id: nid, comite, data: d.data }) });
   }
 
   const r = rid ? await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(rid).first() : null;
@@ -166,7 +167,7 @@ export async function rotaReunioes(id, m, request, env, u) {
     const s = await situacao(env, r);
     const ev = await env.DB.prepare('SELECT tipo, quando, dados, autor FROM reuniao_eventos WHERE reuniao_id = ? ORDER BY quando').bind(r.id).all();
     const eventos = ev.results.map(e => Object.assign({ tipo: e.tipo, quando: e.quando }, JSON.parse(e.dados || '{}')));
-    return json(Object.assign({ reuniao: r, eventos, espera: ESPERA_MIN, linkPresenca: r.status === 'aberta' ? `${r.id}.${await codigoLink(env, r.id)}` : '' }, s,
+    return json(Object.assign({ reuniao: r, eventos, espera: ESPERA_MIN, apelido: await gerarApelido(env, r) }, s,
       r.status === 'aberta' ? await codigoAtual(env, r.id) : {}));
   }
   // Verificação de quórum (regimento: até 3 chamadas, com 5 minutos de espera entre elas).
@@ -209,6 +210,10 @@ export async function rotaReunioes(id, m, request, env, u) {
     if (!dataOk(d.data)) return erro('Informe a data.');
     await env.DB.prepare('UPDATE reunioes SET titulo=?, tipo=?, data=?, hora=?, local=?, link=?, pauta=?, convocacao=?, quorum=? WHERE id=?')
       .bind(d.titulo, d.tipo, d.data, d.hora, d.local, d.link, d.pauta, d.convocacao, d.quorum, r.id).run();
+    if (d.data !== r.data && r.status === 'agendada') {   // mudou a data: o endereço curto acompanha
+      await env.DB.prepare('UPDATE reunioes SET apelido = NULL WHERE id = ?').bind(r.id).run();
+      await gerarApelido(env, { id: r.id, comite: r.comite, data: d.data });
+    }
     if (r.agenda_id) await env.DB.prepare(`UPDATE agenda SET titulo=?, data=?, hora=?, local=?, descricao=?, link=?${admin ? '' : ", status='pendente'"} WHERE id=?`)
       .bind(d.titulo, d.data, d.hora, d.local, pautaTexto(d.pauta), d.link, r.agenda_id).run();
     await registrar(env, u, 'editou reunião', 'reunião', r.id, d.titulo);
@@ -268,7 +273,7 @@ export async function rotaReunioes(id, m, request, env, u) {
 }
 
 // ---------- Sala de Reuniões (participante) ----------
-const publica = r => ({ id: r.id, comite: r.comite, titulo: r.titulo, tipo: r.tipo, data: r.data, hora: r.hora, local: r.local, link: r.link, pauta: r.pauta, status: r.status });
+const publica = r => ({ id: r.id, apelido: r.apelido || r.id, comite: r.comite, titulo: r.titulo, tipo: r.tipo, data: r.data, hora: r.hora, local: r.local, link: r.link, pauta: r.pauta, status: r.status });
 
 export async function reunioesDoParticipante(env, email, cadastro) {
   const v = await vinculosDo(env, email);
@@ -280,15 +285,28 @@ export async function reunioesDoParticipante(env, email, cadastro) {
   return r.results.map(x => Object.assign(publica(x), { resposta: x.resposta || '', presente: !!x.checkin_em }));
 }
 
+// endereço curto e fácil de copiar: sigla-dd-mm-aa (ex.: cbhrp-02-12-26); se repetir no mesmo dia, -2, -3…
+export async function gerarApelido(env, r) {
+  if (r.apelido) return r.apelido;
+  const [a, m, d] = String(r.data || '').split('-'), base = `${r.comite}-${d}-${m}-${String(a).slice(2)}`;
+  for (let k = 1; k < 30; k++) {
+    const ap = k === 1 ? base : `${base}-${k}`;
+    const ja = await env.DB.prepare('SELECT id FROM reunioes WHERE apelido = ? AND id <> ?').bind(ap, r.id).first();
+    if (!ja) { await env.DB.prepare('UPDATE reunioes SET apelido = ? WHERE id = ?').bind(ap, r.id).run(); r.apelido = ap; return ap; }
+  }
+  return r.id;
+}
+const buscar = (env, id) => env.DB.prepare('SELECT * FROM reunioes WHERE id = ?1 OR apelido = ?1').bind(String(id || '').trim().slice(0, 60).toLowerCase()).first();
+
 export async function umaReuniao(env, id, email) {
-  const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(String(id).slice(0, 40)).first();
+  const r = await buscar(env, id);
   if (!r) return null;
   const p = email ? await env.DB.prepare('SELECT resposta, checkin_em FROM presencas WHERE reuniao_id = ? AND chave = ?').bind(r.id, email).first() : null;
   return Object.assign(publica(r), { resposta: (p && p.resposta) || '', presente: !!(p && p.checkin_em) });
 }
 
 export async function responder(env, s, cad, id, resposta) {
-  const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(String(id).slice(0, 40)).first();
+  const r = await buscar(env, id);
   if (!r || !['agendada', 'aberta'].includes(r.status)) throw new Error('Esta reunião não está aberta para confirmação.');
   if (!['sim', 'nao'].includes(resposta)) throw new Error('Resposta inválida.');
   const c = await cadeiraDe(env, s.email, r.comite);
@@ -298,11 +316,15 @@ export async function responder(env, s, cad, id, resposta) {
     .bind(r.id, s.email, s.email, cad.nome, cad.entidade, c ? c.id : null, resposta, agora()).run();
 }
 
-export async function registrarPresenca(env, s, cad, tiquete) {
-  const tq = await lerTiquete(env, tiquete);
-  if (!tq) throw new Error('O código lido expirou. Leia de novo o QR Code projetado na reunião ou abra outra vez o link de presença.');
-  const id = tq.id, modo = tq.modo === 'link' ? 'link' : 'qr';
-  const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(id).first();
+// presença pelo QR Code (tíquete) ou pelo link da reunião (endereço curto), sempre com a reunião aberta
+export async function registrarPresenca(env, s, cad, tiquete, reuniao) {
+  let id, modo;
+  if (tiquete) {
+    const tq = await lerTiquete(env, tiquete);
+    if (!tq) throw new Error('O código lido expirou. Leia de novo o QR Code projetado na reunião.');
+    id = tq.id; modo = tq.modo === 'link' ? 'link' : 'qr';
+  } else { id = reuniao; modo = 'link'; }
+  const r = await buscar(env, id);
   if (!r || r.status !== 'aberta') throw new Error('O registro de presença desta reunião não está aberto.');
   const c = await cadeiraDe(env, s.email, r.comite);
   await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, email, nome, entidade, cadeira_id, checkin_em, checkin_modo) VALUES (?,?,?,?,?,?,?,?)

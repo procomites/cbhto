@@ -29,8 +29,8 @@
         const url = `${location.origin}/sala?p=${R.id}.${d.codigo}`;
         if (url !== ULTIMO) { ULTIMO = url; desenharQR(url); }
       }
-      $('pj-link').hidden = !(aberta && d.linkPresenca);
-      if (d.linkPresenca) { $('pj-link-url').textContent = `${location.host}/sala?p=${d.linkPresenca}`; $('pj-sala').textContent = `${location.host}/sala`; }
+      $('pj-link').hidden = !(aberta && d.apelido);
+      if (d.apelido) { $('pj-link-url').textContent = `${location.host}/sala?r=${d.apelido}`; $('pj-sala').textContent = `${location.host}/sala`; }
       // fase da verificação de quórum
       const ev = d.eventos || [], vs = ev.filter(e => e.tipo === 'verificacao'), uv = vs[vs.length - 1];
       const inst = ev.find(e => e.tipo === 'instalada'), cont = ev.find(e => e.tipo === 'continua_sem_quorum'), fim = ev.find(e => e.tipo === 'encerrada_sem_quorum');

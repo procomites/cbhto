@@ -61,7 +61,7 @@ export async function onRequest({ request, env, params }) {
       const b = await corpo(request);
       try {
         if (rota === 'responder') { await responder(env, s, cad, b.reuniao, b.resposta); return json(await umaReuniao(env, b.reuniao, s.email)); }
-        return json(await registrarPresenca(env, s, cad, b.tiquete));
+        return json(await registrarPresenca(env, s, cad, b.tiquete, b.reuniao));
       } catch (e) { return erro(e.message); }
     }
 

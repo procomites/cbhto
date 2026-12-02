@@ -39,7 +39,7 @@
   let FOCO = null, RESULTADO = null;
   async function lerEndereco() {
     const q = new URLSearchParams(location.search);
-    if (q.get('r')) FOCO = q.get('r').slice(0, 40);
+    if (q.get('r')) FOCO = q.get('r').trim().toLowerCase().slice(0, 60);
     if (q.get('p')) {
       try {
         const j = await api('tiquete', { codigo: q.get('p') });
@@ -72,24 +72,32 @@
     const alvo = document.getElementById('lista-reunioes'); if (!alvo) return;
     let lista = [];
     try { lista = await api('reunioes'); } catch (e) { alvo.innerHTML = `<p class="erro">${esc(e.message)}</p>`; return; }
-    if (FOCO && !lista.some(r => r.id === FOCO)) { try { const r = await api('reuniao/' + encodeURIComponent(FOCO)); if (['agendada', 'aberta'].includes(r.status)) lista.unshift(r); } catch { } }
+    if (FOCO && !lista.some(r => r.id === FOCO || r.apelido === FOCO)) { try { const r = await api('reuniao/' + encodeURIComponent(FOCO)); if (['agendada', 'aberta'].includes(r.status)) lista.unshift(r); } catch { } }
     if (!lista.length) { alvo.innerHTML = '<p class="em-breve">Nenhuma reunião agendada no momento. Quando o comitê marcar a próxima, ela aparece aqui para você confirmar presença.</p>'; return; }
-    alvo.innerHTML = lista.map(r => `<article class="reuniao ${r.id === FOCO ? 'foco' : ''}" data-id="${esc(r.id)}">
+    alvo.innerHTML = lista.map(r => `<article class="reuniao ${r.id === FOCO || r.apelido === FOCO ? 'foco' : ''}" data-id="${esc(r.id)}">
         <div class="r-data"><b>${esc(r.data.slice(8))}</b><span>${esc(['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][+r.data.slice(5, 7) - 1])}</span></div>
         <div class="r-info"><span class="r-comite">${esc(sigla(r.comite))} · Reunião ${esc(r.tipo || '').toLowerCase()}${r.status === 'aberta' ? ' · <em class="ao-vivo">acontecendo agora</em>' : ''}</span>
           <h3>${esc(r.titulo)}</h3>
           <p class="ajuda">${esc(diaSemana(r.data))}, ${fmtData(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''}</p>
           ${r.link ? `<p><a href="${esc(r.link)}" target="_blank" rel="noopener">Link da reunião on-line</a></p>` : ''}
           ${r.pauta ? `<details><summary>Pauta</summary><div class="pauta">${/<[a-z][\s\S]*>/i.test(r.pauta) ? r.pauta : esc(r.pauta).replace(/\n/g, '<br>')}</div></details>` : ''}
-          ${r.presente ? '<p class="presente">✔ Presença registrada</p>' : `<div class="botoes rsvp"><span>Vai participar?</span>
+          ${r.presente ? '<p class="presente">✔ Presença registrada</p>' : `${r.status === 'aberta' ? '' : `<div class="botoes rsvp"><span>Vai participar?</span>
             <button class="btn btn-sm ${r.resposta === 'sim' ? 'btn-azul' : 'btn-linha'}" data-resp="sim" aria-pressed="${r.resposta === 'sim'}">Vou participar</button>
-            <button class="btn btn-sm ${r.resposta === 'nao' ? 'btn-azul' : 'btn-linha'}" data-resp="nao" aria-pressed="${r.resposta === 'nao'}">Não poderei</button></div>
-            ${r.status === 'aberta' ? '<p class="ajuda">Para registrar a presença, leia com a câmera do celular o QR Code projetado na reunião.</p>' : ''}`}
+            <button class="btn btn-sm ${r.resposta === 'nao' ? 'btn-azul' : 'btn-linha'}" data-resp="nao" aria-pressed="${r.resposta === 'nao'}">Não poderei</button></div>`}
+            ${r.status === 'aberta' ? '<div class="botoes" style="margin-top:10px"><button class="btn btn-azul" data-presenca="1">Registrar minha presença</button></div><p class="ajuda">Na reunião presencial, você também pode ler o QR Code projetado.</p>' : ''}`}
         </div></article>`).join('');
     alvo.querySelectorAll('button[data-resp]').forEach(b => b.onclick = async () => {
       const id = b.closest('.reuniao').dataset.id;
       try { await api('responder', { reuniao: id, resposta: b.dataset.resp }); FOCO = id; desenharReunioes(); }
       catch (e) { alert(e.message); }
+    });
+    const foco = alvo.querySelector('.reuniao.foco');
+    if (foco && !desenharReunioes.rolou) { desenharReunioes.rolou = true; foco.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    alvo.querySelectorAll('button[data-presenca]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { const r = await api('presenca', { reuniao: b.closest('.reuniao').dataset.id }); RESULTADO = { ok: true, reuniao: r.reuniao, cadeira: r.cadeira }; }
+      catch (e) { RESULTADO = { erro: e.message }; }
+      telaPainel(); window.scrollTo(0, 0);
     });
   }
 
