@@ -502,6 +502,14 @@
         if (d.email) W[id].email = d.email;
         if (Array.isArray(d.diretoria) && d.diretoria.length) W[id].diretoria = d.diretoria;
       }
+      // composição editada na aba Membros do painel (substitui a da planilha)
+      for (const [id, lista] of Object.entries(j.composicao || {})) {
+        if (!Array.isArray(lista) || !lista.length) continue;
+        const W = window.COMPOSICAO = window.COMPOSICAO || {}; W[id] = W[id] || {};
+        const ocup = lista.filter(m => m.instituicao), n = s => ocup.filter(m => m.segmento === s).length;
+        W[id].membros = lista;
+        W[id].totais = { poder: n('Poder Público'), sociedade: n('Sociedade Civil'), usuarios: n('Usuários de Água'), total: ocup.length };
+      }
       const chaveDoc = d => d.id || ('arq:' + d.arquivo);
       const remN = new Set((j.removidos && j.removidos.noticias) || []), remD = new Set((j.removidos && j.removidos.documentos) || []);
       const novasN = j.noticias || [], novosD = j.documentos || [];

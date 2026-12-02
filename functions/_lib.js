@@ -34,6 +34,12 @@ export async function preparar(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS paginas (comite TEXT PRIMARY KEY, dados TEXT, autor TEXT, atualizado_em TEXT)`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS paginas_pendentes (
       id TEXT PRIMARY KEY, comite TEXT, dados TEXT, autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS cadeiras (
+      id TEXT PRIMARY KEY, comite TEXT, numero INTEGER, vaga TEXT, segmento TEXT, instituicao TEXT, ordem INTEGER, autor TEXT, atualizado_em TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS representantes (
+      id TEXT PRIMARY KEY, cadeira_id TEXT, nome TEXT, funcao TEXT, email TEXT, ordem INTEGER, autor TEXT, criado_em TEXT)`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_cadeiras_comite ON cadeiras (comite)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_repr_cadeira ON representantes (cadeira_id)'),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sugestoes (
       id TEXT PRIMARY KEY, banner TEXT, lado TEXT, src TEXT, foco TEXT, titulo TEXT, credito TEXT,
       autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`)
