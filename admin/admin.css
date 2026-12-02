@@ -141,3 +141,18 @@ td .meta{font-size:.85rem}
 .tab-membros .rep .mini:hover{background:#dbe5f3}
 .tab-membros .rep .mini[data-a=excluir-rep]:hover{background:#fbe2e0;color:#b3261e}
 .tab-membros .rep small.ok{color:#1b6e3a;font-weight:700}
+/* Reuniões: quórum ao vivo */
+.quorum-box{background:#fff;border:1px solid var(--borda);border-left:6px solid var(--laranja);border-radius:var(--raio);padding:18px 22px;margin:6px 0 18px}
+.quorum-box.ok{border-left-color:var(--verde)}
+.q-num b{font-family:Montserrat,sans-serif;font-size:2.6rem;color:var(--marinho);line-height:1}
+.q-num span{margin-left:8px;color:var(--suave);font-weight:600}
+.q-barra{position:relative;height:12px;border-radius:99px;background:#e8edf3;margin:14px 0 10px}
+.q-cheio{height:100%;border-radius:99px;background:var(--verde);transition:width .5s}
+.q-marca{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--laranja);border-radius:2px}
+.q-st{font-weight:700;color:var(--marinho)}
+.quorum-box.ok .q-st{color:var(--verde)}
+.q-seg{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:.9rem;color:var(--suave)}
+.q-seg b{color:var(--marinho)}
+.lista-curta{padding:12px 16px;max-height:320px;overflow:auto}
+.lista-curta>div{padding:4px 0}
+.marcar{display:flex;gap:8px;align-items:center;font-weight:600;color:var(--marinho)}
