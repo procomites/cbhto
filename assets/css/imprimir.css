@@ -1,0 +1,32 @@
+/* Lista de membros para impressão (A4) */
+*{box-sizing:border-box}
+body{margin:0;background:#e9edf3;font-family:"Source Sans 3",Arial,sans-serif;color:#1d2433;font-size:10.5pt}
+.barra-impressao{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center;padding:12px 16px;background:#023971;color:#fff;font-size:15px}
+.barra-impressao select{font:inherit;padding:7px 10px;border-radius:8px;border:0;max-width:100%}
+.barra-impressao button{font:inherit;font-weight:700;padding:8px 18px;border-radius:999px;border:0;background:#fff;color:#023971;cursor:pointer}
+.barra-impressao a{color:#fff}
+.carregando{text-align:center;padding:60px}
+.folha{background:#fff;width:210mm;min-height:297mm;margin:18px auto;padding:14mm 13mm;box-shadow:0 2px 12px rgba(0,0,0,.12)}
+.cab{display:flex;align-items:center;gap:14px;border-bottom:3px solid var(--c,#023971);padding-bottom:10px;margin-bottom:10px}
+.cab img{height:58px;width:auto}
+.cab h1{font-family:Montserrat,Arial,sans-serif;font-size:14pt;margin:0;color:#023971;line-height:1.2}
+.cab p{margin:3px 0 0;color:#5b6577;font-size:9.5pt}
+.resumo{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0 4px;font-size:9.5pt}
+.dir{margin:6px 0 2px;font-size:9.5pt}
+h2{font-family:Montserrat,Arial,sans-serif;font-size:10.5pt;color:#023971;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+table{width:100%;border-collapse:collapse;font-size:9.5pt}
+th{background:#eef2f7;text-align:left;padding:5px 6px;font-weight:700;border:1px solid #cfd7e3}
+td{padding:4px 6px;border:1px solid #d8dee8;vertical-align:top}
+td.n{width:12mm;text-align:center}td.v{width:17mm}
+tr.aberta td{color:#8a94a6;font-style:italic}
+tr{page-break-inside:avoid}
+.rodape{margin-top:10px;font-size:8.5pt;color:#5b6577;border-top:1px solid #d8dee8;padding-top:6px}
+@page{size:A4;margin:12mm 11mm}
+@media print{
+  body{background:#fff}
+  .barra-impressao{display:none}
+  .folha{width:auto;min-height:0;margin:0;padding:0;box-shadow:none;page-break-after:always}
+  .folha:last-child{page-break-after:auto}
+  th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media (max-width:800px){.folha{width:auto;margin:10px;padding:16px}}

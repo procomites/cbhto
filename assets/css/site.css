@@ -260,6 +260,7 @@ a.chip:hover{color:#fff;filter:brightness(1.08)}
 .resumo-membros{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 6px}
 .resumo-membros span{background:var(--fundo);border-radius:999px;padding:6px 14px;font-size:.9375rem;color:var(--marinho)}
 .nota-tabela{margin-top:14px;font-size:.875rem;color:#5b6577}
+.acoes-membros{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .videos{display:grid;grid-template-columns:repeat(2,1fr);gap:24px}
 .video{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);overflow:hidden}
 .video .tela{aspect-ratio:16/9;position:relative;background:#000;border:0;padding:0;width:100%;display:block}

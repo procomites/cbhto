@@ -140,3 +140,4 @@ td .meta{font-size:.85rem}
 .tab-membros .rep .mini{border:0;background:transparent;cursor:pointer;color:#456;font-size:.95rem;line-height:1;padding:3px 5px;border-radius:5px;min-height:0}
 .tab-membros .rep .mini:hover{background:#dbe5f3}
 .tab-membros .rep .mini[data-a=excluir-rep]:hover{background:#fbe2e0;color:#b3261e}
+.tab-membros .rep small.ok{color:#1b6e3a;font-weight:700}

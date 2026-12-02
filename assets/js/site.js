@@ -354,8 +354,11 @@
           const seg = m.segmento || ultimoSeg; ultimoSeg = seg;
           return { ...m, seg };
         });
-        html += segs.map(sg => `<h3 class="seg-membros">${esc(sg)}</h3><div class="tabela-rolagem"><table class="membros comp"><tr><th>Cadeira</th><th>Vaga</th><th>Instituição</th><th>Representante</th></tr>${linhas.filter(m => m.seg === sg).map(m => m.instituicao ? `<tr><td>${esc(m.cadeira)}</td><td>${esc(m.vaga)}</td><td>${esc(m.instituicao)}</td><td>${esc(m.representante || '—')}</td></tr>` : `<tr class="vaga-aberta"><td>${esc(m.cadeira)}</td><td>${esc(m.vaga)}</td><td colspan="2"><i>Vaga em aberto</i></td></tr>`).join('')}</table></div>`).join('');
-        html += `<p class="nota-tabela">Composição informada pela SEMARH/Procomitês. Correções: ${K.email ? `<a href="mailto:${esc(K.email)}">${esc(K.email)}</a>` : 'Fale conosco'}.</p>`;
+        const reps = r => r ? String(r).split(' / ').map(esc).join('<br>') : '—';
+        html += `<p class="acoes-membros"><a class="btn btn-azul btn-sm" href="membros-imprimir.html?c=${c.id}" target="_blank" rel="noopener">${I.doc} Imprimir lista do ${esc(c.sigla)}</a> <a class="btn btn-sm btn-linha" href="membros-imprimir.html?c=todos" target="_blank" rel="noopener">Lista de todos os comitês</a></p>`;
+        html += segs.map(sg => `<h3 class="seg-membros">${esc(sg)}</h3><div class="tabela-rolagem"><table class="membros comp"><tr><th>Cadeira</th><th>Vaga</th><th>Instituição</th><th>Representante</th></tr>${linhas.filter(m => m.seg === sg).map(m => m.instituicao ? `<tr><td>${esc(m.cadeira)}</td><td>${esc(m.vaga)}</td><td>${esc(m.instituicao)}</td><td>${reps(m.representante)}</td></tr>` : `<tr class="vaga-aberta"><td>${esc(m.cadeira)}</td><td>${esc(m.vaga)}</td><td colspan="2"><i>Vaga em aberto</i></td></tr>`).join('')}</table></div>`).join('');
+        const atual = K.atualizado ? new Date(K.atualizado).toLocaleDateString('pt-BR', { timeZone: 'America/Araguaina' }) : '';
+        html += `<p class="nota-tabela">${atual ? `Composição atualizada pelo comitê em ${atual}.` : 'Composição informada pela SEMARH/Procomitês.'} Correções: ${K.email ? `<a href="mailto:${esc(K.email)}">${esc(K.email)}</a>` : 'Fale conosco'}.</p>`;
       } else if ((c.composicao || []).length) {
         html += `<table class="membros"><tr><th>Nome</th><th>Segmento</th><th>Instituição</th></tr>${c.composicao.map(m => `<tr><td>${esc(m.nome)}</td><td>${esc(m.segmento || '')}</td><td>${esc(m.instituicao || m.cargo || '')}</td></tr>`).join('')}</table><br>`;
       }
@@ -508,6 +511,7 @@
         const W = window.COMPOSICAO = window.COMPOSICAO || {}; W[id] = W[id] || {};
         const ocup = lista.filter(m => m.instituicao), n = s => ocup.filter(m => m.segmento === s).length;
         W[id].membros = lista;
+        W[id].atualizado = (j.composicaoAtualizada || {})[id] || '';
         W[id].totais = { poder: n('Poder Público'), sociedade: n('Sociedade Civil'), usuarios: n('Usuários de Água'), total: ocup.length };
       }
       const chaveDoc = d => d.id || ('arq:' + d.arquivo);

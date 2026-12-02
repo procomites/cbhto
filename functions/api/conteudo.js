@@ -25,8 +25,8 @@ export async function onRequestGet({ env }) {
     const aparencia = await lerAparencia(env);
     const comites = await paginasPublicadas(env);
     let agenda = []; try { agenda = await agendaPublicada(env); } catch { }
-    let composicao = {}; try { composicao = await composicaoPublicada(env); } catch { }
-    return json({ noticias, documentos, removidos, aparencia, comites, agenda, composicao }, 200, { 'cache-control': 'public, max-age=60' });
+    let composicao = {}, composicaoAtualizada = {}; try { ({ composicao, atualizada: composicaoAtualizada } = await composicaoPublicada(env)); } catch { }
+    return json({ noticias, documentos, removidos, aparencia, comites, agenda, composicao, composicaoAtualizada }, 200, { 'cache-control': 'public, max-age=60' });
   } catch (e) {
     return json({ noticias: [], documentos: [], removidos: { noticias: [], documentos: [] }, aviso: 'painel não configurado' }, 200);
   }

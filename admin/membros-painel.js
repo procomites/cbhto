@@ -17,23 +17,68 @@
       <div class="barra">${admin() ? `<select id="mb-comite" aria-label="Comitê">${COMITES.map(c => `<option value="${c.id}" ${c.id === COMITE ? 'selected' : ''}>${c.sigla} – ${esc(c.curto || c.nome)}</option>`).join('')}</select>` : `<b>${esc((porId[COMITE] || {}).sigla || '')}</b>`}
         <input type="search" id="mb-busca" placeholder="Buscar instituição ou pessoa…" aria-label="Buscar">
         <span id="mb-acoes"></span></div>
-      <div id="mb-resumo"></div><div id="mb-lista"><div class="cartao"><div class="vazio">Carregando…</div></div></div>`;
+      <div id="mb-resumo"></div><div id="mb-cadastros"></div><div id="mb-lista"><div class="cartao"><div class="vazio">Carregando…</div></div></div>`;
     if ($('#mb-comite')) $('#mb-comite').onchange = e => { COMITE = e.target.value; carregar(); };
     $('#mb-busca').oninput = () => desenhar();
     carregar();
   }
 
-  let DADOS = null;
+  let DADOS = null, CADASTROS = [];
   async function carregar() {
     const { $, api, esc } = P();
-    try { DADOS = await api('membros?comite=' + encodeURIComponent(COMITE)); desenhar(); }
+    try {
+      DADOS = await api('membros?comite=' + encodeURIComponent(COMITE));
+      CADASTROS = DADOS.podeVincular ? await api('membros/cadastros?comite=' + encodeURIComponent(COMITE)).catch(() => []) : [];
+      desenhar(); desenharCadastros();
+    }
     catch (e) { $('#mb-lista').innerHTML = `<div class="cartao"><div class="vazio">${esc(e.message)}</div></div>`; }
+  }
+
+  // cadastros feitos na Sala de Reuniões por quem indicou este comitê
+  function desenharCadastros() {
+    const { $, esc, admin } = P(), el = $('#mb-cadastros'); if (!el) return;
+    const pend = CADASTROS.filter(k => !k.vinculado), feitos = CADASTROS.filter(k => k.vinculado);
+    if (!CADASTROS.length) { el.innerHTML = ''; return; }
+    const tab = l => `<table class="responsiva"><thead><tr><th>Nome</th><th>Entidade</th><th>E-mail</th><th>CPF</th>${admin() ? '<th>Nascimento</th>' : ''}<th></th></tr></thead><tbody>
+      ${l.map(k => `<tr data-email="${esc(k.email)}"><td><b>${esc(k.nome)}</b><div class="meta">Cadastro em ${new Date(k.criado_em).toLocaleDateString('pt-BR')}</div></td><td>${esc(k.entidade)}</td><td>${esc(k.email)}</td><td>${esc(k.cpf)}</td>${admin() ? `<td>${esc((k.nascimento || '').split('-').reverse().join('/'))}</td>` : ''}
+        <td class="acoes">${k.vinculado ? '<span class="selo publicado">Vinculado</span>' : '<button class="btn peq verde" data-a="vincular">Vincular à cadeira</button>'}</td></tr>`).join('')}</tbody></table>`;
+    el.innerHTML = (pend.length ? `<h2 class="sec">Cadastros aguardando vinculação <span class="leve">(${pend.length})</span></h2>
+      <p class="sub" style="margin-top:-4px">Pessoas que entraram na Sala de Reuniões e indicaram este comitê, mas cujo e-mail ainda não está ligado a nenhuma cadeira. Ligue cada uma à cadeira correspondente.</p><div class="cartao">${tab(pend)}</div>` : '') +
+      (feitos.length ? `<details class="cartao" style="padding:10px 14px;margin-bottom:14px"><summary><b>Cadastros já vinculados (${feitos.length})</b></summary>${tab(feitos)}</details>` : '');
+    el.querySelectorAll('button[data-a=vincular]').forEach(b => b.onclick = () => formVincular(CADASTROS.find(k => k.email === b.closest('tr').dataset.email)));
+  }
+
+  function formVincular(k) {
+    const { $, esc, api, aviso, fecharModal } = P();
+    const cads = DADOS.cadeiras.filter(c => c.instituicao);
+    const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    // sugestão: representante com o mesmo nome ou cadeira da mesma entidade
+    let sug = null;
+    for (const c of cads) for (const r of c.representantes) if (!sug && norm(r.nome) === norm(k.nome)) sug = { c, r };
+    if (!sug) { const e = norm(k.entidade); const c = cads.find(c => e && (norm(c.instituicao).includes(e) || e.includes(norm(c.instituicao)))); if (c) sug = { c, r: null }; }
+    modal(`Vincular ${esc(k.nome)}`, `
+      <p class="meta" style="margin-top:-6px">${esc(k.entidade)} · ${esc(k.email)}</p>
+      <div class="campo"><label for="vk-cad">Cadeira</label><select id="vk-cad"><option value="">Escolha…</option>${cads.map(c => `<option value="${c.id}" ${sug && sug.c.id === c.id ? 'selected' : ''}>${c.numero} ${esc(c.vaga)} – ${esc(c.instituicao)}</option>`).join('')}</select></div>
+      <div class="campo"><label for="vk-rep">Quem é essa pessoa na lista</label><select id="vk-rep"></select><div class="ajuda">Escolha o nome correspondente na lista da cadeira, ou inclua como nova pessoa.</div></div>
+      ${sug ? '<div class="aviso-box">Sugestão encontrada pelo nome ou pela entidade. Confira antes de salvar.</div>' : ''}`,
+      async () => {
+        const cid = $('#vk-cad').value, rid = $('#vk-rep').value;
+        if (!cid) return aviso('Escolha a cadeira.', true);
+        try { await api('membros/vincular', { method: 'POST', body: rid ? { email: k.email, representante_id: rid } : { email: k.email, cadeira_id: cid } }); fecharModal(); aviso(k.nome + ' vinculado(a) à cadeira.'); carregar(); }
+        catch (e) { aviso(e.message, true); }
+      });
+    const preencher = () => {
+      const c = cads.find(x => x.id === $('#vk-cad').value);
+      $('#vk-rep').innerHTML = `<option value="">Incluir como nova pessoa: ${esc(k.nome)}</option>` + (c ? c.representantes.map(r => `<option value="${r.id}" ${(sug && sug.r && sug.r.id === r.id) ? 'selected' : ''} ${r.email && r.email.toLowerCase() !== k.email ? 'disabled' : ''}>${esc(r.nome)}${r.email ? ' – já ligado a ' + esc(r.email) : ''}</option>`).join('') : '');
+    };
+    $('#vk-cad').onchange = preencher; preencher();
   }
 
   function desenhar() {
     const { $, esc } = P(), d = DADOS; if (!d) return;
     const pode = d.podeEditar, cad = d.cadeiras;
-    $('#mb-acoes').innerHTML = pode && cad.length ? '<button class="btn" id="mb-nova">+ Nova vaga</button>' : '';
+    $('#mb-acoes').innerHTML = (pode && cad.length ? '<button class="btn" id="mb-nova">+ Nova vaga</button> ' : '') +
+      `<a class="btn linha" href="/membros-imprimir.html?c=${encodeURIComponent(COMITE)}" target="_blank" rel="noopener">Imprimir lista</a> <a class="btn linha" href="/membros-imprimir.html?c=todos" target="_blank" rel="noopener">Imprimir todos</a>`;
     if (!cad.length) {
       $('#mb-resumo').innerHTML = '';
       $('#mb-lista').innerHTML = `<div class="cartao"><div class="vazio"><p>A composição deste comitê ainda não foi carregada no painel.</p>
@@ -50,7 +95,7 @@
     $('#mb-lista').innerHTML = grupos.map(([s, l]) => `<h2 class="sec">${esc(s || 'Sem segmento')}</h2><div class="cartao"><table class="responsiva tab-membros"><thead><tr><th>Cadeira</th><th>Instituição</th><th>Representantes</th>${pode ? '<th></th>' : ''}</tr></thead><tbody>
       ${l.map(c => `<tr data-id="${esc(c.id)}" class="${c.instituicao ? '' : 'aberta'}"><td><b>${c.numero}</b><div class="meta">${esc(c.vaga)}</div></td>
         <td>${c.instituicao ? esc(c.instituicao) : '<i>Vaga em aberto</i>'}</td>
-        <td>${c.representantes.map(r => `<span class="rep" data-r="${esc(r.id)}">${esc(r.nome)}${r.funcao ? ` <small>(${esc(r.funcao)})</small>` : ''}${r.email ? ` <small class="mail" title="${esc(r.email)}">✉</small>` : ''}${pode ? `<button class="mini" data-a="editar-rep" title="Alterar">✎</button><button class="mini" data-a="excluir-rep" title="Excluir">×</button>` : ''}</span>`).join('') || (c.instituicao ? '<span class="meta">Sem representante</span>' : '')}</td>
+        <td>${c.representantes.map(r => `<span class="rep" data-r="${esc(r.id)}">${esc(r.nome)}${r.funcao ? ` <small>(${esc(r.funcao)})</small>` : ''}${r.cadastrado ? ` <small class="ok" title="Cadastrado na Sala de Reuniões (${esc(r.email)})">✔</small>` : r.email ? ` <small class="mail" title="${esc(r.email)} – ainda não entrou na Sala de Reuniões">✉</small>` : ''}${pode ? `<button class="mini" data-a="editar-rep" title="Alterar">✎</button><button class="mini" data-a="excluir-rep" title="Excluir">×</button>` : ''}</span>`).join('') || (c.instituicao ? '<span class="meta">Sem representante</span>' : '')}</td>
         ${pode ? `<td class="acoes">${c.instituicao ? '<button class="btn peq" data-a="novo-rep">+ Representante</button>' : ''}<button class="btn peq linha" data-a="editar">Editar vaga</button><button class="btn peq vermelho" data-a="excluir">Excluir</button></td>` : ''}</tr>`).join('')}
       </tbody></table></div>`).join('') || '<div class="cartao"><div class="vazio">Nada encontrado.</div></div>';
     if ($('#mb-nova')) $('#mb-nova').onclick = () => formVaga(null);

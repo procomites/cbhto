@@ -2,6 +2,7 @@
 // Edição: administrador (qualquer comitê) e presidente (só o próprio). Secretário consulta.
 // As alterações vão direto para o site (página do comitê, aba Membros).
 import { json, erro, texto, agora, novoId, registrar, COMITES } from './_lib.js';
+import { cpfParcial, cpfFormatado } from './_sala.js';
 
 const VAGAS = ['Titular', 'Suplente'];
 const SEGMENTOS = ['Poder Público', 'Sociedade Civil', 'Usuários de Água'];
@@ -33,7 +34,8 @@ export function separarRepresentantes(txt) {
 async function listar(env, comite) {
   const [c, r] = await env.DB.batch([
     env.DB.prepare('SELECT * FROM cadeiras WHERE comite = ? ORDER BY numero, (vaga = \'Suplente\'), ordem').bind(comite),
-    env.DB.prepare('SELECT r.* FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id WHERE c.comite = ? ORDER BY r.ordem, r.criado_em').bind(comite)
+    env.DB.prepare(`SELECT r.*, (k.email IS NOT NULL) cadastrado FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id
+      LEFT JOIN cadastros k ON k.email = lower(r.email) AND r.email <> '' WHERE c.comite = ? ORDER BY r.ordem, r.criado_em`).bind(comite)
   ]);
   const porCad = {};
   for (const x of r.results) (porCad[x.cadeira_id] = porCad[x.cadeira_id] || []).push(x);
@@ -42,17 +44,20 @@ async function listar(env, comite) {
 
 // Versão pública (sem e-mails), no formato que o site já usa: {cadeira, vaga, segmento, instituicao, representante}
 export async function composicaoPublicada(env) {
-  const [c, r] = await env.DB.batch([
+  const [c, r, h] = await env.DB.batch([
     env.DB.prepare("SELECT id, comite, numero, vaga, segmento, instituicao FROM cadeiras ORDER BY comite, numero, (vaga = 'Suplente'), ordem"),
-    env.DB.prepare('SELECT cadeira_id, nome, funcao FROM representantes ORDER BY ordem, criado_em')
+    env.DB.prepare('SELECT cadeira_id, nome, funcao FROM representantes ORDER BY ordem, criado_em'),
+    env.DB.prepare("SELECT item_id comite, MAX(quando) quando FROM historico WHERE tipo = 'membros' GROUP BY item_id")
   ]);
+  const atualizada = {};
+  for (const x of h.results) atualizada[x.comite] = x.quando;
   const porCad = {};
   for (const x of r.results) (porCad[x.cadeira_id] = porCad[x.cadeira_id] || []).push(x.funcao ? `${x.nome} (${x.funcao})` : x.nome);
   const saida = {};
   for (const x of c.results) {
     (saida[x.comite] = saida[x.comite] || []).push({ cadeira: String(x.numero), vaga: x.vaga, segmento: x.segmento || '', instituicao: x.instituicao || '', representante: (porCad[x.id] || []).join(' / ') });
   }
-  return saida;
+  return { composicao: saida, atualizada };
 }
 
 // /api/admin/membros[/cadeira|/representante|/importar][/id]
@@ -61,11 +66,53 @@ export async function rotaMembros(id, m, request, env, u) {
   const [tipo, rid] = String(id || '').split('/');
   const podeEditar = comite => admin || (u.perfil === 'presidente' && u.comite === comite);
 
+  const podeVincular = comite => admin || u.comite === comite;   // presidente ou secretário do comitê
+
   if (m === 'GET' && !tipo) {
     const comite = new URL(request.url).searchParams.get('comite') || u.comite;
     if (!COMITES.includes(comite)) return erro('Escolha o comitê.');
     if (!admin && comite !== u.comite) return erro('Você só consulta o seu comitê.', 403);
-    return json({ comite, podeEditar: podeEditar(comite), cadeiras: await listar(env, comite) });
+    return json({ comite, podeEditar: podeEditar(comite), podeVincular: podeVincular(comite), cadeiras: await listar(env, comite) });
+  }
+
+  // pessoas que se cadastraram na Sala de Reuniões indicando este comitê
+  if (m === 'GET' && tipo === 'cadastros') {
+    const comite = new URL(request.url).searchParams.get('comite') || u.comite;
+    if (!COMITES.includes(comite) || !podeVincular(comite)) return erro('Sem acesso aos cadastros deste comitê.', 403);
+    const r = await env.DB.prepare(`SELECT k.email, k.nome, k.entidade, k.cpf, k.nascimento, k.telefone, k.criado_em,
+      (SELECT COUNT(*) FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id WHERE lower(r.email) = k.email AND c.comite = ?) vinculos
+      FROM cadastros k WHERE k.comite = ? ORDER BY vinculos, k.nome`).bind(comite, comite).all();
+    return json(r.results.map(k => ({
+      email: k.email, nome: k.nome, entidade: k.entidade, telefone: admin ? k.telefone : '', criado_em: k.criado_em, vinculado: k.vinculos > 0,
+      cpf: admin ? cpfFormatado(k.cpf) : cpfParcial(k.cpf), nascimento: admin ? k.nascimento : ''
+    })));
+  }
+
+  // liga um cadastro a uma cadeira: a um representante que já está na lista, ou como nova pessoa na cadeira
+  if (m === 'POST' && tipo === 'vincular') {
+    const b = await corpo(request), email = texto(b.email, 200).toLowerCase();
+    const k = await env.DB.prepare('SELECT * FROM cadastros WHERE email = ?').bind(email).first();
+    if (!k) return erro('Cadastro não encontrado.', 404);
+    let cad, rep = null;
+    if (b.representante_id) {
+      rep = await env.DB.prepare('SELECT * FROM representantes WHERE id = ?').bind(texto(b.representante_id, 40)).first();
+      if (!rep) return erro('Representante não encontrado.', 404);
+      cad = await env.DB.prepare('SELECT * FROM cadeiras WHERE id = ?').bind(rep.cadeira_id).first();
+    } else cad = await env.DB.prepare('SELECT * FROM cadeiras WHERE id = ?').bind(texto(b.cadeira_id, 40)).first();
+    if (!cad) return erro('Cadeira não encontrada.', 404);
+    if (!podeVincular(cad.comite)) return erro('Apenas o presidente, o secretário do comitê ou o administrador vinculam.', 403);
+    if (!cad.instituicao) return erro('Esta vaga está em aberto. Preencha a instituição antes de vincular.');
+    const rotulo = `Cadeira ${cad.numero} – ${cad.vaga}`;
+    if (rep) {
+      if (rep.email && rep.email.toLowerCase() !== email) return erro(`${rep.nome} já está ligado(a) a outro e-mail (${rep.email}). Altere o representante antes.`);
+      await env.DB.prepare('UPDATE representantes SET email = ?, autor = ? WHERE id = ?').bind(email, u.email, rep.id).run();
+      await registrar(env, u, 'vinculou cadastro a representante', 'membros', cad.comite, `${k.nome} → ${rep.nome} (${rotulo})`);
+    } else {
+      await env.DB.prepare('INSERT INTO representantes (id, cadeira_id, nome, funcao, email, ordem, autor, criado_em) VALUES (?,?,?,?,?,?,?,?)')
+        .bind(novoId('rp'), cad.id, k.nome, '', email, 99, u.email, agora()).run();
+      await registrar(env, u, 'vinculou cadastro como novo representante', 'membros', cad.comite, `${k.nome} (${rotulo})`);
+    }
+    return json({ ok: true });
   }
 
   // carga inicial a partir da planilha de composição 2026 (só quando o comitê ainda não tem cadeiras)
