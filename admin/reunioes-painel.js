@@ -124,20 +124,21 @@
     const { $, esc, api, aviso, porId } = P(), r = d.reuniao, el = $('#rn-painel'); if (!el) return;
     const aberta = r.status === 'aberta';
     const pct = d.total ? Math.min(100, Math.round(d.comVoto / d.total * 100)) : 0, marca = d.total ? Math.round(d.necessario / d.total * 100) : 0;
-    const chaveAtual = JSON.stringify([r.status, d.presentes.map(p => p.chave + p.vota), d.respostas.map(p => p.chave + p.resposta)]);
-    if (el.dataset.chave === chaveAtual) return;   // nada mudou: não redesenha (evita piscar)
+    const chaveAtual = JSON.stringify([r.status, d.presentes.map(p => p.chave + p.vota), d.respostas.map(p => p.chave + p.resposta), d.eventos.length]);
+    if (el.dataset.chave === chaveAtual) return atualizarEspera();   // nada mudou: só o relógio da espera (evita piscar)
     el.dataset.chave = chaveAtual;
+    const Q = estadoQuorum(d);
     const linhaP = p => `<tr data-chave="${esc(p.chave)}"><td><b>${esc(p.nome)}</b><div class="meta">${esc(p.entidade || '')}</div></td>
       <td>${p.numero ? `${esc(p.papel)} · cadeira ${p.numero}<div class="meta">${esc(p.instituicao)}</div>` : 'Convidado(a)'}</td>
       <td>${p.vota ? '<span class="selo publicado">Vota</span>' : p.numero ? '<span class="selo removido">Sem voto</span>' : '<span class="selo antigo">Convidado</span>'}</td>
-      <td>${hora(p.checkin_em)}<div class="meta">${p.modo === 'qr' ? 'QR Code' : 'manual'}</div></td>
+      <td>${hora(p.checkin_em)}<div class="meta">${({ qr: 'QR Code', link: 'link' })[p.modo] || 'manual'}</div></td>
       <td class="acoes">${r.status !== 'encerrada' ? '<button class="btn peq linha" data-a="tirar">Retirar</button>' : ''}</td></tr>`;
     const sim = d.respostas.filter(x => x.resposta === 'sim'), nao = d.respostas.filter(x => x.resposta === 'nao');
     el.innerHTML = `<h1>${esc(r.titulo)}</h1>
       <p class="sub">${esc(siglaDe(r.comite))} · ${fmt(r.data)}${r.hora ? ' às ' + esc(r.hora) : ''}${r.local ? ' · ' + esc(r.local) : ''} · <span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></p>
       <div class="barra">
         ${r.status === 'agendada' ? '<button class="btn verde" data-b="abrir">Abrir registro de presença</button>' : ''}
-        ${aberta ? `<a class="btn verde" href="presenca.html?r=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Projetar QR Code</a><button class="btn linha" data-b="manual">Registrar presença manual</button><button class="btn linha" data-b="convidado">Adicionar convidado</button><button class="btn vermelho" data-b="encerrar">Encerrar reunião</button>` : ''}
+        ${aberta ? `<a class="btn verde" href="presenca.html?r=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">Projetar QR Code</a><button class="btn verde" data-b="link">Copiar link de presença</button><button class="btn linha" data-b="manual">Registrar presença manual</button><button class="btn linha" data-b="convidado">Adicionar convidado</button><button class="btn vermelho" data-b="encerrar">Encerrar reunião</button>` : ''}
         ${r.status === 'encerrada' ? '<button class="btn linha" data-b="reabrir">Reabrir</button>' : ''}</div>
       <div class="quorum-box ${d.atingido ? 'ok' : ''}">
         <div class="q-num"><b>${d.comVoto}</b><span>de ${d.total} ${esc(d.unidade)}</span></div>
@@ -145,6 +146,12 @@
         <div class="q-st">${d.atingido ? '✔ Quórum atingido' : `Faltam ${Math.max(0, d.necessario - d.comVoto)} para o quórum (${d.necessario})`}</div>
         <div class="q-seg">${Object.entries(d.segmentos).map(([s, v]) => `<span><b>${d.conjunta ? (v.comVoto ? "✔" : "–") : v.comVoto + "/" + v.total}</b> ${esc(s)}</span>`).join('')}<span><b>${d.convidados}</b> convidado(s)</span></div>
       </div>
+      ${aberta || Q.verifs.length ? `<div class="verif-box"><h2 class="sec" style="margin-top:0">Verificação de quórum</h2>
+        ${Q.verifs.length ? `<ol class="verifs">${Q.verifs.map(v => `<li><b>${v.n}ª verificação</b> às ${hora(v.quando)}: ${v.atingido ? '<span class="ok">com quórum</span>' : '<span class="nao">sem quórum</span>'} (${v.comVoto} de ${v.total}; necessário ${v.necessario})</li>`).join('')}</ol>` : '<p class="meta">Na hora marcada, faça a 1ª verificação. Se não houver quórum, aguarde 5 minutos e verifique de novo, até três vezes.</p>'}
+        <p class="q-decisao">${esc(Q.texto)}</p>
+        ${aberta && Q.podeVerificar ? `<button class="btn" data-b="verificar">Fazer a ${Q.verifs.length + 1}ª verificação de quórum</button> <span class="meta" id="rn-espera" data-ate="${Q.liberaEm}"></span>` : ''}
+        ${aberta && Q.podeDecidir ? '<div class="barra" style="margin:10px 0 0"><button class="btn verde" data-b="continuar">Continuar a reunião com os presentes</button><button class="btn vermelho" data-b="sem-quorum">Encerrar por falta de quórum</button></div>' : ''}
+      </div>` : ''}
       <h2 class="sec">Presentes <span class="leve">(${d.presentes.length})</span></h2>
       <div class="cartao">${d.presentes.length ? `<table class="responsiva"><thead><tr><th>Nome</th><th>Cadeira</th><th>Voto</th><th>Chegada</th><th></th></tr></thead><tbody>${d.presentes.map(linhaP).join('')}</tbody></table>` : `<div class="vazio">${aberta ? 'Ninguém registrou presença ainda. Projete o QR Code para os participantes lerem com o celular.' : 'O registro de presença ainda não foi aberto.'}</div>`}</div>
       <div class="linha2" style="margin-top:18px">
@@ -157,6 +164,14 @@
       if (a === 'abrir') return post('abrir', null, 'Registro de presença aberto. Projete o QR Code.');
       if (a === 'reabrir') return post('reabrir', null, 'Reunião reaberta.');
       if (a === 'encerrar') { if (confirm('Encerrar a reunião? Ninguém mais consegue registrar presença pelo QR Code.')) post('encerrar', null, 'Reunião encerrada.'); return; }
+      if (a === 'link') {
+        const t = `Registro de presença – ${siglaDe(r.comite)} – ${r.titulo}\nEntre com a sua conta Google pelo link: ${location.origin}/sala?p=${d.linkPresenca}\nA votação também será feita na Sala de Reuniões: ${location.origin}/sala`;
+        navigator.clipboard.writeText(t).then(() => aviso('Link copiado. Cole no chat do Google Meet.'), () => prompt('Copie o link:', t));
+        return;
+      }
+      if (a === 'verificar') return post('verificar', null, null).then(atualizarEspera);
+      if (a === 'continuar') { if (confirm('Confirmar a continuação da reunião com os presentes, sem quórum? A decisão fica registrada para a ata.')) post('continuar', null, 'Continuação registrada.'); return; }
+      if (a === 'sem-quorum') { if (confirm('Encerrar a reunião por falta de quórum? A decisão fica registrada para a ata.')) post('sem-quorum', null, 'Reunião encerrada por falta de quórum.'); return; }
       if (a === 'manual') return formManual(r, d, post);
       if (a === 'convidado') return formConvidado(post);
     });
@@ -166,7 +181,29 @@
       try { await api('reunioes/' + r.id + '/presenca?chave=' + encodeURIComponent(ch), { method: 'DELETE' }); el.dataset.chave = ''; aviso('Presença retirada.'); }
       catch (e) { aviso(e.message, true); }
     });
+    atualizarEspera();
   }
+
+  // situação das verificações de quórum (também usada na tela projetada)
+  function estadoQuorum(d) {
+    const ev = d.eventos || [], verifs = ev.filter(e => e.tipo === 'verificacao');
+    const inst = ev.find(e => e.tipo === 'instalada'), cont = ev.find(e => e.tipo === 'continua_sem_quorum'), fim = ev.find(e => e.tipo === 'encerrada_sem_quorum');
+    const ult = verifs[verifs.length - 1];
+    const liberaEm = ult && !ult.atingido ? new Date(ult.quando).getTime() + (d.espera || 5) * 60000 : 0;
+    let texto = '';
+    if (inst) texto = `✔ Reunião instalada com quórum na ${inst.n}ª verificação, às ${hora(inst.quando)}.`;
+    else if (cont) texto = `Reunião continua com os presentes, sem quórum, após a 3ª verificação (decisão às ${hora(cont.quando)}).`;
+    else if (fim) texto = `Reunião encerrada por falta de quórum às ${hora(fim.quando)}.`;
+    else if (verifs.length >= 3) texto = 'Três verificações sem quórum. Conforme o regimento, o presidente decide: continuar com os presentes ou encerrar por falta de quórum.';
+    return { verifs, texto, liberaEm, podeVerificar: !inst && !cont && !fim && verifs.length < 3, podeDecidir: !inst && !cont && !fim && verifs.length >= 3 };
+  }
+  function atualizarEspera() {
+    const s = document.getElementById('rn-espera'), b = document.querySelector('[data-b=verificar]'); if (!s || !b) return;
+    const falta = +s.dataset.ate - Date.now();
+    b.disabled = falta > 0;
+    s.textContent = falta > 0 ? `Aguarde ${Math.floor(falta / 60000)}:${String(Math.floor(falta / 1000) % 60).padStart(2, '0')} para a próxima verificação` : '';
+  }
+  setInterval(atualizarEspera, 1000);
 
   function modalSimples(titulo, corpo, aoSalvar) {
     const { $, fecharModal } = P();

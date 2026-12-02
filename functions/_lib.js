@@ -51,6 +51,9 @@ export async function preparar(env) {
       reuniao_id TEXT, chave TEXT, email TEXT, nome TEXT, entidade TEXT, cadeira_id TEXT, resposta TEXT, respondido_em TEXT,
       checkin_em TEXT, checkin_modo TEXT, checkin_por TEXT, PRIMARY KEY (reuniao_id, chave))`),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_reunioes_comite ON reunioes (comite, data)'),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS reuniao_eventos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, reuniao_id TEXT, tipo TEXT, quando TEXT, dados TEXT, autor TEXT)`),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_eventos_reuniao ON reuniao_eventos (reuniao_id)'),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sugestoes (
       id TEXT PRIMARY KEY, banner TEXT, lado TEXT, src TEXT, foco TEXT, titulo TEXT, credito TEXT,
       autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`)

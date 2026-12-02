@@ -29,6 +29,21 @@
         const url = `${location.origin}/sala?p=${R.id}.${d.codigo}`;
         if (url !== ULTIMO) { ULTIMO = url; desenharQR(url); }
       }
+      $('pj-link').hidden = !(aberta && d.linkPresenca);
+      if (d.linkPresenca) { $('pj-link-url').textContent = `${location.host}/sala?p=${d.linkPresenca}`; $('pj-sala').textContent = `${location.host}/sala`; }
+      // fase da verificação de quórum
+      const ev = d.eventos || [], vs = ev.filter(e => e.tipo === 'verificacao'), uv = vs[vs.length - 1];
+      const inst = ev.find(e => e.tipo === 'instalada'), cont = ev.find(e => e.tipo === 'continua_sem_quorum'), fim = ev.find(e => e.tipo === 'encerrada_sem_quorum');
+      const hm = iso => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      let fase = '';
+      if (inst) fase = `Reunião instalada com quórum (${inst.n}ª verificação, ${hm(inst.quando)})`;
+      else if (cont) fase = 'Reunião continua com os presentes, sem quórum, após a 3ª verificação';
+      else if (fim) fase = 'Reunião encerrada por falta de quórum';
+      else if (uv) {
+        const falta = new Date(uv.quando).getTime() + (d.espera || 5) * 60000 - Date.now();
+        fase = `${uv.n}ª verificação às ${hm(uv.quando)}: sem quórum.` + (vs.length < 3 ? (falta > 0 ? ` Nova verificação em ${Math.floor(falta / 60000)}:${String(Math.floor(falta / 1000) % 60).padStart(2, '0')}` : ' Nova verificação a qualquer momento') : ' Aguardando a decisão do presidente.');
+      }
+      $('pj-fase').hidden = !fase; $('pj-fase').textContent = fase;
       $('pj-voto').textContent = d.comVoto;
       $('pj-de').textContent = `de ${d.total} ${d.unidade}`;
       $('pj-barra').style.width = (d.total ? Math.min(100, d.comVoto / d.total * 100) : 0) + '%';

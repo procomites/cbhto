@@ -7,6 +7,7 @@ import { assinar, vinculosDo } from './_sala.js';
 const TIPOS = ['Ordinária', 'Extraordinária', 'Câmara técnica', 'Outra'];
 const JANELA = 30;            // segundos de validade de cada código do QR Code
 const TIQUETE_MIN = 30;       // minutos para concluir o login depois de ler o QR Code
+const ESPERA_MIN = 5;         // minutos de espera entre as verificações de quórum
 const dataOk = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const horaOk = s => /^([01]\d|2[0-3]):[0-5]\d$/.test(s || '');
 const linkOk = s => /^https:\/\/[^\s"'<>`\\]+$/i.test(s || '');
@@ -40,17 +41,22 @@ async function codigoValido(env, id, c) {
   for (const k of [j, j - 1, j - 2, j - 3]) if (c === await codigo(env, id, k)) return true;   // tolera até ~2 minutos
   return false;
 }
+// link de presença fixo (para o chat da reunião on-line); só funciona enquanto a reunião estiver aberta
+export async function codigoLink(env, id) { return (await assinar(env, `link:${id}`)).slice(0, 8); }
 export async function gerarTiquete(env, lido) {
   const [id, c] = String(lido || '').split('.');
   if (!id || !c || !/^[\w-]{1,40}$/.test(id)) return null;
-  if (!await codigoValido(env, id, c)) return null;
+  let modo = '';
+  if (c.length === 8 && c === await codigoLink(env, id)) modo = 'link';
+  else if (await codigoValido(env, id, c)) modo = 'qr';
+  if (!modo) return null;
   const x = Math.floor(Date.now() / 1000) + TIQUETE_MIN * 60;
-  return `${id}.${x}.${(await assinar(env, `tiquete:${id}:${x}`)).slice(0, 16)}`;
+  return `${id}.${x}.${modo}.${(await assinar(env, `tiquete:${id}:${x}:${modo}`)).slice(0, 16)}`;
 }
 async function lerTiquete(env, t) {
-  const [id, x, s] = String(t || '').split('.');
-  if (!id || !x || !s || +x < Date.now() / 1000) return null;
-  return s === (await assinar(env, `tiquete:${id}:${x}`)).slice(0, 16) ? id : null;
+  const [id, x, modo, s] = String(t || '').split('.');
+  if (!id || !x || !modo || !s || +x < Date.now() / 1000) return null;
+  return s === (await assinar(env, `tiquete:${id}:${x}:${modo}`)).slice(0, 16) ? { id, modo } : null;
 }
 
 // ---------- quórum ----------
@@ -158,7 +164,44 @@ export async function rotaReunioes(id, m, request, env, u) {
 
   if (m === 'GET' && sub === 'painel') {
     const s = await situacao(env, r);
-    return json(Object.assign({ reuniao: r }, s, r.status === 'aberta' ? await codigoAtual(env, r.id) : {}));
+    const ev = await env.DB.prepare('SELECT tipo, quando, dados, autor FROM reuniao_eventos WHERE reuniao_id = ? ORDER BY quando').bind(r.id).all();
+    const eventos = ev.results.map(e => Object.assign({ tipo: e.tipo, quando: e.quando }, JSON.parse(e.dados || '{}')));
+    return json(Object.assign({ reuniao: r, eventos, espera: ESPERA_MIN, linkPresenca: r.status === 'aberta' ? `${r.id}.${await codigoLink(env, r.id)}` : '' }, s,
+      r.status === 'aberta' ? await codigoAtual(env, r.id) : {}));
+  }
+  // Verificação de quórum (regimento: até 3 chamadas, com 5 minutos de espera entre elas).
+  // Depois da 3ª sem quórum, o presidente decide: continuar com os presentes ou encerrar por falta de quórum.
+  if (m === 'POST' && ['verificar', 'continuar', 'sem-quorum'].includes(sub)) {
+    if (r.status !== 'aberta') return erro('A reunião não está aberta.');
+    const ev = (await env.DB.prepare('SELECT tipo, quando, dados FROM reuniao_eventos WHERE reuniao_id = ? ORDER BY quando').bind(r.id).all()).results;
+    const verif = ev.filter(e => e.tipo === 'verificacao').map(e => JSON.parse(e.dados));
+    const decidido = ev.some(e => ['instalada', 'continua_sem_quorum'].includes(e.tipo));
+    const s = await situacao(env, r), t = agora();
+    const gravar = (tipo, dados) => env.DB.prepare('INSERT INTO reuniao_eventos (reuniao_id, tipo, quando, dados, autor) VALUES (?,?,?,?,?)').bind(r.id, tipo, t, JSON.stringify(dados), u.email).run();
+    const foto = { comVoto: s.comVoto, total: s.total, necessario: s.necessario, presentes: s.presentes.length };
+    if (sub === 'verificar') {
+      if (decidido) return erro('A reunião já foi instalada.');
+      if (verif.length >= 3) return erro('Já foram feitas as três verificações. Decida se a reunião continua com os presentes ou se é encerrada por falta de quórum.');
+      const ultima = ev.filter(e => e.tipo === 'verificacao').pop();
+      const falta = ultima ? new Date(ultima.quando).getTime() + ESPERA_MIN * 60000 - Date.now() : 0;
+      if (falta > 0) return erro(`Aguarde ${Math.ceil(falta / 60000)} minuto(s) para a próxima verificação (intervalo de ${ESPERA_MIN} minutos).`);
+      const n = verif.length + 1;
+      await gravar('verificacao', Object.assign({ n, atingido: s.atingido }, foto));
+      if (s.atingido) await gravar('instalada', Object.assign({ n }, foto));
+      await registrar(env, u, `fez a ${n}ª verificação de quórum (${s.atingido ? 'com' : 'sem'} quórum)`, 'reunião', r.id, r.titulo);
+      return json({ ok: true, n, atingido: s.atingido });
+    }
+    if (verif.length < 3 || verif.some(v => v.atingido)) return erro('Esta decisão só é possível depois da 3ª verificação sem quórum.');
+    if (sub === 'continuar') {
+      if (decidido) return erro('A reunião já foi instalada.');
+      await gravar('continua_sem_quorum', foto);
+      await registrar(env, u, 'continuou a reunião sem quórum, com os presentes', 'reunião', r.id, r.titulo);
+      return json({ ok: true });
+    }
+    await gravar('encerrada_sem_quorum', foto);
+    await env.DB.prepare("UPDATE reunioes SET status='encerrada', encerrada_em=? WHERE id=?").bind(t, r.id).run();
+    await registrar(env, u, 'encerrou a reunião por falta de quórum', 'reunião', r.id, r.titulo);
+    return json({ ok: true });
   }
   if (m === 'PUT' && !sub) {
     const d = await limpar(await corpo(request));
@@ -256,14 +299,15 @@ export async function responder(env, s, cad, id, resposta) {
 }
 
 export async function registrarPresenca(env, s, cad, tiquete) {
-  const id = await lerTiquete(env, tiquete);
-  if (!id) throw new Error('O código lido expirou. Leia de novo o QR Code projetado na reunião.');
+  const tq = await lerTiquete(env, tiquete);
+  if (!tq) throw new Error('O código lido expirou. Leia de novo o QR Code projetado na reunião ou abra outra vez o link de presença.');
+  const id = tq.id, modo = tq.modo === 'link' ? 'link' : 'qr';
   const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(id).first();
   if (!r || r.status !== 'aberta') throw new Error('O registro de presença desta reunião não está aberto.');
   const c = await cadeiraDe(env, s.email, r.comite);
-  await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, email, nome, entidade, cadeira_id, checkin_em, checkin_modo) VALUES (?,?,?,?,?,?,?, 'qr')
+  await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, email, nome, entidade, cadeira_id, checkin_em, checkin_modo) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(reuniao_id, chave) DO UPDATE SET nome=excluded.nome, entidade=excluded.entidade, cadeira_id=COALESCE(excluded.cadeira_id, presencas.cadeira_id),
-    checkin_em=COALESCE(presencas.checkin_em, excluded.checkin_em), checkin_modo=COALESCE(presencas.checkin_modo, 'qr')`)
-    .bind(r.id, s.email, s.email, cad.nome, cad.entidade, c ? c.id : null, agora()).run();
+    checkin_em=COALESCE(presencas.checkin_em, excluded.checkin_em), checkin_modo=COALESCE(presencas.checkin_modo, excluded.checkin_modo)`)
+    .bind(r.id, s.email, s.email, cad.nome, cad.entidade, c ? c.id : null, agora(), modo).run();
   return { reuniao: publica(r), cadeira: c };
 }
