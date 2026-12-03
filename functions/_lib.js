@@ -59,16 +59,31 @@ export async function preparar(env) {
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS votos (
       votacao_id TEXT, assento TEXT, chave TEXT, nome TEXT, voto TEXT, quando TEXT, PRIMARY KEY (votacao_id, assento))`),
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_votacoes_reuniao ON votacoes (reuniao_id)'),
+    // Fase 2: ata (título), assinaturas da lista de presença e documento final com código de validação
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS atas (
+      id TEXT PRIMARY KEY, reuniao_id TEXT UNIQUE, titulo TEXT, status TEXT, codigo TEXT UNIQUE, autor TEXT, criado_em TEXT,
+      aprovado_por TEXT, aprovado_em TEXT, fechada_em TEXT, dados TEXT, dados_hash TEXT, pdf TEXT, pdf_hash TEXT)`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS assinaturas (
+      ata_id TEXT, chave TEXT, email TEXT, nome TEXT, entidade TEXT, papel TEXT, cpf TEXT, codigo TEXT UNIQUE, quando TEXT, PRIMARY KEY (ata_id, chave))`),
     env.DB.prepare(`CREATE TABLE IF NOT EXISTS sugestoes (
       id TEXT PRIMARY KEY, banner TEXT, lado TEXT, src TEXT, foco TEXT, titulo TEXT, credito TEXT,
       autor TEXT, status TEXT, motivo TEXT, criado_em TEXT, revisado_por TEXT)`)
   ]);
   // colunas acrescentadas depois da criação da tabela (o erro "coluna já existe" é esperado)
-  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT', 'ALTER TABLE presencas ADD COLUMN voto_manual TEXT', 'ALTER TABLE votos ADD COLUMN por TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
+  for (const sql of ['ALTER TABLE reunioes ADD COLUMN apelido TEXT', 'ALTER TABLE presencas ADD COLUMN voto_manual TEXT', 'ALTER TABLE votos ADD COLUMN por TEXT', 'ALTER TABLE votos ADD COLUMN codigo TEXT', 'ALTER TABLE votacoes ADD COLUMN codigo TEXT']) { try { await env.DB.prepare(sql).run(); } catch { } }
   pronto = true;
 }
 export const agora = () => new Date().toISOString();
 export const novoId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+// código de verificação legível (sem letras/números que se confundem), ex.: codigoVerificacao('A') -> "A-7K3QX9MP"
+export function codigoVerificacao(prefixo, n = 8) {
+  const L = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = crypto.getRandomValues(new Uint8Array(n));
+  return prefixo + '-' + [...b].map(x => L[x % L.length]).join('');
+}
+export async function sha256(dados) {
+  const buf = typeof dados === 'string' ? new TextEncoder().encode(dados) : dados;
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(x => x.toString(16).padStart(2, '0')).join('');
+}
 export async function registrar(env, u, acao, tipo, id, titulo) {
   await env.DB.prepare('INSERT INTO historico (quando, email, acao, tipo, item_id, titulo) VALUES (?,?,?,?,?,?)')
     .bind(agora(), u.email, acao, tipo, String(id), String(titulo || '').slice(0, 200)).run();

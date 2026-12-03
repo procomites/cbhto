@@ -115,7 +115,7 @@
       const v = d.votacao;
       cx.innerHTML = `<div class="em-votacao"><span class="r-comite">Em votação · item ${v.ordem}</span><h4>${esc(v.titulo)}</h4>
         ${d.podeVotar ? `<div class="botoes votos">${Object.entries(NOME_VOTO).map(([k, n]) => `<button class="btn ${d.meuVoto === k ? 'btn-azul' : 'btn-linha'} voto-${k}" data-voto="${k}" aria-pressed="${d.meuVoto === k}">${n}</button>`).join('')}</div>
-          <p class="ajuda">${d.meuVoto === 'outro' ? 'O voto desta cadeira já foi registrado por outro representante.' : d.meuVoto ? `Seu voto: <b>${NOME_VOTO[d.meuVoto]}</b>. Você pode mudar até o presidente encerrar a votação.` : 'Escolha o seu voto.'}</p>`
+          <p class="ajuda">${d.meuVoto === 'outro' ? 'O voto desta cadeira já foi registrado por outro representante.' : d.meuVoto ? `Seu voto: <b>${NOME_VOTO[d.meuVoto]}</b>. Você pode mudar até o presidente encerrar a votação.${d.meuCodigo ? `<br>Código do seu voto: <b>${esc(d.meuCodigo)}</b> (confira em <a href="validar?c=${encodeURIComponent(d.meuCodigo)}" target="_blank" rel="noopener">validar</a>)` : ''}` : 'Escolha o seu voto.'}</p>`
           : `<p class="ajuda">${esc(d.motivo)}</p>`}</div>${ult}`;
       cx.querySelectorAll('button[data-voto]').forEach(b => b.onclick = async () => {
         cx.querySelectorAll('button').forEach(x => x.disabled = true);
@@ -171,12 +171,37 @@
         : '<div class="espera">Você está cadastrado(a) como <b>convidado(a)</b>: pode registrar presença nas reuniões, mas não vota.</div>';
     el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>Olá, ${esc(c.nome.split(' ')[0])}!</h2><span class="botoes"><button class="btn btn-sm btn-linha" id="b-editar">Alterar meus dados</button><button class="btn btn-sm btn-linha" id="b-sair">Sair</button></span></div>
         <dl><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Entidade</dt><dd>${esc(c.entidade)}</dd><dt>E-mail</dt><dd>${esc(EST.email)}</dd><dt>CPF</dt><dd>${esc(c.cpf)}</dd></dl></div>
+      <div class="cartao-sala" id="cartao-atas" hidden><h2>Listas de presença para assinar</h2><div id="lista-atas"></div></div>
       <div class="cartao-sala"><h2>Minha cadeira</h2>${vinc}</div>
       <div class="cartao-sala"><h2>Reuniões</h2><div id="lista-reunioes"><p class="ajuda">Carregando…</p></div></div>`;
     el.insertAdjacentHTML('afterbegin', cartaoResultado());
     document.getElementById('b-editar').onclick = () => telaCadastro(true);
     document.getElementById('b-sair').onclick = sair;
+    desenharAtas();
     desenharReunioes();
+  }
+
+  // ---------- Fase 2: assinatura da lista de presença ----------
+  const dataHora = iso => new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  async function desenharAtas() {
+    const cx = document.getElementById('cartao-atas'), alvo = document.getElementById('lista-atas'); if (!alvo) return;
+    let l = []; try { l = await api('assinaturas'); } catch { return; }
+    cx.hidden = !l.length; if (!l.length) return;
+    alvo.innerHTML = l.map(a => `<article class="ata ${a.apelido === FOCO ? 'foco' : ''}" data-ata="${esc(a.id)}">
+      <span class="r-comite">${esc(sigla(a.comite))} · ${fmtData(a.data)} · ${esc(a.reuniao)}</span>
+      <h3>${esc(a.titulo)}</h3>
+      ${a.assinatura ? `<p class="presente">✔ Você assinou em ${dataHora(a.quando)}</p><p class="ajuda">Código da sua assinatura: <b>${esc(a.assinatura)}</b> · <a href="validar?c=${encodeURIComponent(a.assinatura)}">conferir</a></p>`
+        : a.status === 'assinatura' ? `<label class="aceite"><input type="checkbox" data-aceite> Confirmo que participei desta reunião e assino a lista de presença com a minha conta Google.</label>
+          <div class="botoes" style="margin-top:8px"><button class="btn btn-azul" data-assinar disabled>Assinar a lista de presença</button></div>`
+        : '<p class="ajuda">As assinaturas desta lista já foram encerradas.</p>'}
+      ${a.status === 'fechada' ? `<p class="ajuda">Documento <b>${esc(a.codigo)}</b> · <a href="validar?c=${encodeURIComponent(a.codigo)}">ver lista assinada</a></p>` : ''}</article>`).join('');
+    alvo.querySelectorAll('[data-aceite]').forEach(c => c.onchange = () => { c.closest('.ata').querySelector('[data-assinar]').disabled = !c.checked; });
+    alvo.querySelectorAll('[data-assinar]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try { await api('assinar', { ata: b.closest('.ata').dataset.ata }); desenharAtas(); }
+      catch (e) { alert(e.message); b.disabled = false; }
+    });
+    const f = alvo.querySelector('.ata.foco'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
   async function sair() {
     await api('sair', {}).catch(() => { });

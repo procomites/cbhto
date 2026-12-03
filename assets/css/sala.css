@@ -50,3 +50,20 @@
 .sala .votos .voto-favor.btn-azul{background:#1b6e3a;border-color:#1b6e3a}
 .sala .votos .voto-contra.btn-azul{background:#b3261e;border-color:#b3261e}
 .sala .votos .voto-abstencao.btn-azul{background:#5b6577;border-color:#5b6577}
+/* listas de presença para assinar */
+.ata{border:1px solid #dfe5ee;border-radius:12px;padding:14px 16px;margin:0 0 12px;background:#fff}
+.ata.foco{border-color:#023971;box-shadow:0 0 0 3px rgba(2,57,113,.12)}
+.ata h3{margin:4px 0 8px;font-size:1.05rem;color:#023971}
+.ata .aceite{display:flex;gap:8px;align-items:flex-start;font-size:.95rem;line-height:1.35}
+.ata .aceite input{margin-top:3px;width:18px;height:18px;flex:none}
+/* página validar */
+.v-form label,.v-arquivo label{font-weight:600;display:block;margin:14px 0 6px}
+.v-linha{display:flex;gap:10px;flex-wrap:wrap}
+.v-linha input{flex:1;min-width:220px;font:inherit;font-size:1.05rem;padding:10px 14px;border:1.5px solid #c9d3e1;border-radius:10px;text-transform:uppercase;letter-spacing:.04em}
+.v-arquivo{margin:6px 0 10px}
+.v-tabela{overflow-x:auto;margin:8px 0 16px}
+.v-tabela table{width:100%;border-collapse:collapse;font-size:.92rem;background:#fff}
+.v-tabela th,.v-tabela td{text-align:left;padding:8px 10px;border-bottom:1px solid #e3e8f0;vertical-align:top}
+.v-tabela th{background:#eef3f9;color:#023971}
+code.hash{word-break:break-all;font-size:.82rem}
+.resultado h3{color:#023971;margin:18px 0 6px;font-size:1.02rem}

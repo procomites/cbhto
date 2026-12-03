@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validar documento | CBHTO</title>
+<meta name="description" content="Confira a autenticidade de listas de presença, assinaturas e votos das reuniões dos Comitês de Bacias Hidrográficas do Tocantins.">
+<meta name="theme-color" content="#023971">
+<link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/img/marca/favicon-32.png"><link rel="apple-touch-icon" href="assets/img/marca/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/temas.css">
+<link rel="stylesheet" href="assets/css/sala.css">
+</head>
+<body data-pagina="validar">
+<div id="topo"></div>
+<main id="conteudo">
+<section class="faixa"><div class="wrap"><div class="trilha"><a href="index.html">Início</a> › Validar documento</div><h1>Validar documento</h1></div></section>
+<section class="secao"><div class="wrap sala">
+  <div class="cartao-sala">
+    <h2>Confira a autenticidade</h2>
+    <p>Listas de presença com assinaturas, assinaturas individuais, votos e votações das reuniões dos comitês têm um código de verificação. Digite o código impresso no documento ou escolha o arquivo PDF: o arquivo é conferido no seu próprio computador, sem ser enviado.</p>
+    <form id="v-form" class="v-form" autocomplete="off">
+      <label for="v-cod">Código</label>
+      <div class="v-linha"><input type="text" id="v-cod" maxlength="40" placeholder="Ex.: CBHRP-2026-7K3QX9 ou A-7K3QX9MP" spellcheck="false"><button class="btn btn-azul" type="submit">Conferir</button></div>
+    </form>
+    <div class="v-arquivo"><label for="v-pdf">Ou escolha o arquivo PDF:</label> <input type="file" id="v-pdf" accept="application/pdf,.pdf"></div>
+    <p class="ajuda">Tipos de código: documento (ex.: CBHRP-2026-…), assinatura (A-…), voto (V-…) e votação (VT-…).</p>
+  </div>
+  <div id="v-res" aria-live="polite"></div>
+</div></section>
+</main>
+<div id="rodape"></div>
+<script src="assets/js/dados.js"></script>
+<script src="assets/js/banners.js"></script>
+<script src="assets/js/aparencia.js"></script>
+<script src="assets/js/site.js"></script>
+<script src="assets/js/validar.js"></script>
+</body>
+</html>
