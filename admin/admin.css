@@ -25,6 +25,7 @@ h1{font-size:1.35rem;margin:0 0 4px;color:var(--marinho)}
 .btn:hover{background:var(--azul-2)}
 .btn.linha{background:#fff;color:var(--azul);border:1.5px solid var(--azul)}
 .btn.verde{background:var(--verde)}.btn.vermelho{background:var(--vermelho)}
+.btn.linha.perigo{color:var(--vermelho);border-color:var(--vermelho)}
 .btn.peq{padding:5px 12px;font-size:.8rem}
 .btn:disabled{opacity:.5;cursor:default}
 input[type=text],input[type=email],input[type=date],input[type=number],input[type=url],input[type=search],select,textarea{border:1.5px solid var(--borda);border-radius:10px;padding:9px 12px;background:#fff;width:100%;color:var(--texto)}

@@ -45,7 +45,8 @@
           <td><span class="selo ${ST[r.status][1]}">${ST[r.status][0]}</span></td><td><span class="so-cel">Confirmaram: </span>${r.confirmados}</td><td><span class="so-cel">Presentes: </span>${r.presentes}</td>
           <td class="acoes">${r.status === 'cancelada' ? '' : `<button class="btn peq ${r.status === 'agendada' ? 'linha' : 'verde'}" data-a="painel">${r.status === 'agendada' ? 'Dia da reunião' : r.status === 'encerrada' ? 'Lista de presença e ata' : 'Presença e quórum'}</button>`}
             <button class="btn peq linha" data-a="link">Copiar convite</button><button class="btn peq linha" data-a="editar">Editar</button>
-            ${r.presentes ? (r.status !== 'cancelada' && r.status !== 'encerrada' ? '<button class="btn peq linha" data-a="cancelar">Cancelar</button>' : '') : '<button class="btn peq linha" data-a="excluir">Excluir</button>'}</td></tr>`).join('')}</tbody></table></div>`;
+            ${r.status !== 'cancelada' && r.status !== 'encerrada' ? '<button class="btn peq linha" data-a="cancelar">Cancelar</button>' : ''}
+            ${P().admin() ? '<button class="btn peq linha perigo" data-a="excluir">Excluir</button>' : ''}</td></tr>`).join('')}</tbody></table></div>`;
       $('#rn-lista').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => acao(b.dataset.a, l.find(r => r.id === b.closest('tr').dataset.id)));
     } catch (e) { $('#rn-lista').innerHTML = `<div class="cartao"><div class="vazio">${esc(e.message)}</div></div>`; }
   }
@@ -63,7 +64,7 @@
       catch { prompt('Copie o convite:', convite(r)); }
       return;
     }
-    if (a === 'excluir' && !confirm(`Excluir a reunião "${r.titulo}"? As confirmações de presença também serão apagadas.`)) return;
+    if (a === 'excluir' && !confirm(`Excluir definitivamente a reunião "${r.titulo}"?\n\nSerão apagados também: confirmações, ${r.presentes} presença(s), votações, a lista de presença e o PDF oficial, se houver. Os códigos de validação deixam de funcionar. Não é possível desfazer.`)) return;
     if (a === 'cancelar' && !confirm(`Cancelar a reunião "${r.titulo}"? A lista de presença é mantida.`)) return;
     try { a === 'excluir' ? await api('reunioes/' + r.id, { method: 'DELETE' }) : await api('reunioes/' + r.id + '/cancelar', { method: 'POST', body: {} }); aviso(a === 'excluir' ? 'Reunião excluída.' : 'Reunião cancelada.'); carregar(); }
     catch (e) { aviso(e.message, true); }

@@ -352,9 +352,16 @@ export async function rotaReunioes(id, m, request, env, u) {
     return json({ ok: true });
   }
   if (m === 'DELETE' && !sub) {
-    const n = await env.DB.prepare('SELECT COUNT(*) n FROM presencas WHERE reuniao_id = ? AND checkin_em IS NOT NULL').bind(r.id).first();
-    if (n.n) return erro('Esta reunião já tem presenças registradas. Use "Cancelar reunião" em vez de excluir.');
+    // só o administrador exclui (ex.: reuniões de teste); apaga tudo o que pertence à reunião, inclusive o PDF da lista
+    if (!admin) return erro('Apenas o administrador pode excluir reuniões. Use "Cancelar" se a reunião não vai acontecer.', 403);
+    const ata = await env.DB.prepare('SELECT id, pdf FROM atas WHERE reuniao_id = ?').bind(r.id).first();
+    if (ata && ata.pdf && env.ARQUIVOS) await env.ARQUIVOS.delete(ata.pdf);
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM votos WHERE votacao_id IN (SELECT id FROM votacoes WHERE reuniao_id = ?)').bind(r.id),
+      env.DB.prepare('DELETE FROM votacoes WHERE reuniao_id = ?').bind(r.id),
+      env.DB.prepare('DELETE FROM assinaturas WHERE ata_id IN (SELECT id FROM atas WHERE reuniao_id = ?)').bind(r.id),
+      env.DB.prepare('DELETE FROM atas WHERE reuniao_id = ?').bind(r.id),
+      env.DB.prepare('DELETE FROM reuniao_eventos WHERE reuniao_id = ?').bind(r.id),
       env.DB.prepare('DELETE FROM presencas WHERE reuniao_id = ?').bind(r.id),
       env.DB.prepare('DELETE FROM reunioes WHERE id = ?').bind(r.id),
       ...(r.agenda_id ? [env.DB.prepare('DELETE FROM agenda WHERE id = ?').bind(r.agenda_id)] : [])
