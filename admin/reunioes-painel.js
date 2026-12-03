@@ -196,7 +196,7 @@
       }
       if (a === 'previa') return previaPdf(r, b);
       if (a === 'ata-fechar') {
-        if (!confirm(`Encerrar as assinaturas e gerar o PDF oficial?\n\n${d.ata.assinaturas.length} participante(s) assinaram. Depois disso ninguém mais assina, e a lista fica congelada com o código ${d.ata.codigo}.`)) return;
+        if (!confirm(`Gerar o PDF oficial da lista de presença?\n\n${d.ata.assinaturas.length} presente(s) assinam a lista. Depois disso a lista fica congelada com o código ${d.ata.codigo}.`)) return;
         return (async () => { b.disabled = true; try { const dados = await api('reunioes/' + r.id + '/ata/fechar', { method: 'POST', body: {} }); await pdfOficial(r, dados); } catch (e) { aviso(e.message, true); } el.dataset.chave = ''; })();
       }
       if (a === 'ata-pdf') return (async () => { b.disabled = true; try { await pdfOficial(r, await api('reunioes/' + r.id + '/ata/dados')); } catch (e) { aviso(e.message, true); b.disabled = false; } el.dataset.chave = ''; })();
@@ -259,26 +259,26 @@
   // ---------- Fase 2: ata e lista de presença com assinaturas ----------
   function blocoAta(d) {
     const { esc, admin } = P(), r = d.reuniao, a = d.ata || {}, enc = r.status === 'encerrada';
-    const ST_ATA = { pendente: ['Aguardando aprovação do administrador', 'antigo'], assinatura: ['Coletando assinaturas', 'publicado'], fechada: ['Assinaturas encerradas', 'removido'] };
+    const ST_ATA = { pendente: ['Aguardando aprovação do administrador', 'antigo'], assinatura: ['Lista em aberto', 'publicado'], fechada: ['Lista encerrada', 'removido'] };
     let corpo;
-    if (!a.status) corpo = `<p class="meta">Cadastre o título da ata (o texto continua no Word). ${admin() ? 'Como administrador, as assinaturas abrem na hora.' : 'O administrador aprova o título.'} Os participantes que registraram presença com a conta Google assinam a lista na Sala de Reuniões. Ao final, o sistema gera o PDF da lista de presença, com as assinaturas, a instalação e as votações nominais, e um código para validação pública.</p>
+    if (!a.status) corpo = `<p class="meta">Cadastre o título da ata (o texto continua no Word). ${admin() ? 'Como administrador, as assinaturas abrem na hora.' : 'O administrador aprova o título.'} O registro de presença na reunião já vale como assinatura da lista: cada presente recebe o seu código. Ao final, o sistema gera o PDF da lista de presença, com as assinaturas, a instalação e o resultado das votações, e um código para validação pública.</p>
       <div class="barra"><button class="btn" data-b="ata-titulo">Cadastrar título da ata</button><button class="btn linha" data-b="previa">Lista de presença (prévia em PDF)</button></div>`;
     else {
       const n = a.assinaturas.length;
       corpo = `<p style="margin:0 0 4px"><b>${esc(a.titulo)}</b> <span class="selo ${ST_ATA[a.status][1]}">${ST_ATA[a.status][0]}</span></p>
-        <p class="meta">Código do documento: <b>${esc(a.codigo)}</b>${a.status !== 'pendente' ? ` · ${n} de ${a.podem} participante(s) com conta Google assinaram` : ''}</p>
-        ${a.status === 'assinatura' ? `<p class="meta">Os participantes assinam no mesmo link da reunião: <b>${esc(location.host)}/sala?r=${esc(d.apelido)}</b>. Quem teve a presença registrada pela mesa, sem conta Google, aparece na lista sem assinatura eletrônica.</p>` : ''}
+        <p class="meta">Código do documento: <b>${esc(a.codigo)}</b> · ${n} presente(s) com a lista assinada</p>
+        ${a.status !== 'fechada' ? '<p class="meta">Cada presença registrada na reunião (pelo QR Code, pelo link ou pela mesa) já assina a lista, com a data e a hora da presença. Se retirar alguém da lista de presentes, a assinatura sai junto.</p>' : ''}
         ${n ? `<details class="votantes"><summary>Assinaturas (${n})</summary><div class="lista-curta" style="margin-top:8px">${a.assinaturas.map(x => `<div><b>${esc(x.nome)}</b> <span class="meta">${esc(x.papel || '')} · ${hora(x.quando)} · ${esc(x.codigo)}</span></div>`).join('')}</div></details>` : ''}
         <div class="barra" style="margin:10px 0 0">
           ${a.status === 'pendente' && admin() ? '<button class="btn verde" data-b="ata-aprovar">Aprovar título e abrir assinaturas</button>' : ''}
           ${a.status !== 'fechada' && (a.status === 'pendente' || admin()) ? '<button class="btn linha" data-b="ata-titulo">Corrigir título</button>' : ''}
-          ${a.status === 'assinatura' ? `<button class="btn linha" data-b="ata-link">Copiar link para assinar</button><button class="btn verde" data-b="ata-fechar" ${enc ? '' : 'disabled'}>Encerrar assinaturas e gerar PDF oficial</button>` : ''}
+          ${a.status === 'assinatura' ? `<button class="btn verde" data-b="ata-fechar" ${enc ? '' : 'disabled'}>Gerar PDF oficial da lista de presença</button>` : ''}
           ${a.status === 'fechada' ? (a.pdf ? `<a class="btn verde" href="${esc(a.pdf)}" target="_blank" rel="noopener">Baixar PDF oficial</a>` : '<button class="btn verde" data-b="ata-pdf">Gerar PDF oficial</button>')
             + `<a class="btn linha" href="/validar?c=${encodeURIComponent(a.codigo)}" target="_blank" rel="noopener">Ver na página de validação</a>`
             + (admin() ? `${a.pdf ? '<button class="btn linha peq" data-b="ata-pdf">Gerar o PDF de novo</button>' : ''}<button class="btn linha peq" data-b="ata-reabrir">Reabrir assinaturas</button>` : '')
             : '<button class="btn linha" data-b="previa">Prévia da lista (PDF)</button>'}
         </div>
-        ${a.status === 'assinatura' && !enc ? '<p class="meta">O PDF oficial é gerado depois de encerrar a reunião: assim a lista de presença fica completa.</p>' : ''}`;
+        ${a.status === 'assinatura' && !enc ? '<p class="meta">O PDF oficial é gerado depois de encerrar a reunião: assim a lista de presença fica completa. Pode cadastrar o título antes ou depois.</p>' : ''}`;
     }
     return `<div class="verif-box"><h2 class="sec" style="margin-top:0">Ata e lista de presença</h2>${corpo}</div>`;
   }

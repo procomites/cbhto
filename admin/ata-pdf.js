@@ -116,8 +116,8 @@
       doc.text('Documento com assinaturas eletrônicas', M + 38, y + 8);
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.4); doc.setTextColor(40);
       doc.text(`Código do documento: ${dados.codigo}`, M + 38, y + 14);
-      doc.text(`Assinaturas encerradas em ${dataHora(dados.gerado_em)}.`, M + 38, y + 19);
-      doc.text(doc.splitTextToSize(`Confira a autenticidade em ${location.host}/validar (código, QR Code ou o próprio arquivo PDF). Assinatura eletrônica simples (Lei nº 14.063/2020), com login pela conta Google do participante.`, L - 2 * M - 42), M + 38, y + 24);
+      doc.text(`Lista encerrada em ${dataHora(dados.gerado_em)}.`, M + 38, y + 19);
+      doc.text(doc.splitTextToSize(`Confira a autenticidade em ${location.host}/validar (código, QR Code ou o próprio arquivo PDF). Assinatura eletrônica simples (Lei nº 14.063/2020): cada código corresponde ao registro de presença do participante na reunião, com data e hora.`, L - 2 * M - 42), M + 38, y + 24);
     }
 
     // rodapé em todas as páginas

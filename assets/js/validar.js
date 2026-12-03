@@ -17,7 +17,7 @@
   function documento(d) {
     let h = '';
     if (d.arquivoConfere) h += '<p><b>✔ O arquivo PDF confere com o documento oficial</b> (mesma impressão digital SHA-256).</p>';
-    h += `<dl><dt>Documento</dt><dd><code>${esc(d.codigo)}</code></dd><dt>Ata</dt><dd>${esc(d.titulo)}</dd><dt>Situação</dt><dd>${d.situacao === 'fechada' ? `Assinaturas encerradas em ${dataHora(d.fechada_em)}` : 'Coletando assinaturas (documento ainda em aberto)'}</dd></dl>${reuniao(d.reuniao)}`;
+    h += `<dl><dt>Documento</dt><dd><code>${esc(d.codigo)}</code></dd><dt>Ata</dt><dd>${esc(d.titulo)}</dd><dt>Situação</dt><dd>${d.situacao === 'fechada' ? `Lista encerrada em ${dataHora(d.fechada_em)}` : 'Lista ainda em aberto (reunião em andamento ou PDF ainda não gerado)'}</dd></dl>${reuniao(d.reuniao)}`;
     if (d.situacao === 'fechada') {
       const x = d.dados || {}, ps = x.participantes || [];
       if (d.pdf) h += `<p><a class="btn btn-azul btn-sm" href="${esc(d.pdf)}" target="_blank" rel="noopener">Baixar o PDF oficial</a></p>`;
@@ -33,7 +33,7 @@
   function mostrar(d) {
     if (!d) return;
     if (d.tipo === 'documento') res.innerHTML = documento(d);
-    else if (d.tipo === 'assinatura') res.innerHTML = caixa(true, 'Assinatura válida', `<dl><dt>Código</dt><dd><code>${esc(d.codigo)}</code></dd><dt>Assinou</dt><dd><b>${esc(d.nome)}</b></dd><dt>Entidade</dt><dd>${esc(d.entidade)}</dd><dt>Participação</dt><dd>${esc(d.papel)}</dd><dt>CPF</dt><dd>${esc(d.cpf || '–')}</dd><dt>Data e hora</dt><dd>${dataHora(d.quando)}</dd><dt>Documento</dt><dd>${esc(d.ata.titulo)} – <a href="?c=${encodeURIComponent(d.ata.codigo)}">${esc(d.ata.codigo)}</a></dd></dl>${reuniao(d.reuniao)}`);
+    else if (d.tipo === 'assinatura') res.innerHTML = caixa(true, 'Assinatura válida', `<dl><dt>Código</dt><dd><code>${esc(d.codigo)}</code></dd><dt>Participante</dt><dd><b>${esc(d.nome)}</b></dd><dt>Entidade</dt><dd>${esc(d.entidade)}</dd><dt>Participação</dt><dd>${esc(d.papel)}</dd><dt>CPF</dt><dd>${esc(d.cpf || '–')}</dd><dt>Presença em</dt><dd>${dataHora(d.quando)}</dd><dt>Documento</dt><dd>${esc(d.ata.titulo)} – <a href="?c=${encodeURIComponent(d.ata.codigo)}">${esc(d.ata.codigo)}</a></dd></dl>${reuniao(d.reuniao)}`);
     else if (d.tipo === 'voto') res.innerHTML = caixa(true, 'Voto registrado', `<p>Este voto foi registrado e contado. A votação é secreta: o conteúdo do voto não é divulgado.</p><dl><dt>Código</dt><dd><code>${esc(d.codigo)}</code></dd><dt>Registrado às</dt><dd>${hora(d.quando)}</dd><dt>Votação</dt><dd>${esc(d.votacao.titulo)} – ${d.votacao.situacao === 'encerrada' ? `encerrada: <b>${esc(d.votacao.resultado)}</b>${d.votacao.codigo ? ` (<a href="?c=${encodeURIComponent(d.votacao.codigo)}">${esc(d.votacao.codigo)}</a>)` : ''}` : 'em andamento'}</dd></dl>${reuniao(d.reuniao)}`);
     else if (d.tipo === 'votacao') res.innerHTML = caixa(true, 'Votação registrada', `<dl><dt>Código</dt><dd><code>${esc(d.codigo)}</code></dd><dt>Ponto votado</dt><dd><b>${esc(d.titulo)}</b></dd><dt>Resultado</dt><dd><b>${esc(d.resultado)}</b>: ${d.favor} a favor, ${d.contra} contra, ${d.abstencao} abstenção(ões) – encerrada em ${dataHora(d.encerrada_em)}</dd><dt>Votos registrados</dt><dd>${d.votantes} (votação secreta)</dd></dl>${reuniao(d.reuniao)}`);
     res.scrollIntoView({ behavior: 'smooth', block: 'start' });

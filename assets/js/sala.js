@@ -171,7 +171,7 @@
         : '<div class="espera">Você está cadastrado(a) como <b>convidado(a)</b>: pode registrar presença nas reuniões, mas não vota.</div>';
     el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>Olá, ${esc(c.nome.split(' ')[0])}!</h2><span class="botoes"><button class="btn btn-sm btn-linha" id="b-editar">Alterar meus dados</button><button class="btn btn-sm btn-linha" id="b-sair">Sair</button></span></div>
         <dl><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Entidade</dt><dd>${esc(c.entidade)}</dd><dt>E-mail</dt><dd>${esc(EST.email)}</dd><dt>CPF</dt><dd>${esc(c.cpf)}</dd></dl></div>
-      <div class="cartao-sala" id="cartao-atas" hidden><h2>Listas de presença para assinar</h2><div id="lista-atas"></div></div>
+      <div class="cartao-sala" id="cartao-atas" hidden><h2>Listas de presença assinadas</h2><div id="lista-atas"></div></div>
       <div class="cartao-sala"><h2>Minha cadeira</h2>${vinc}</div>
       <div class="cartao-sala"><h2>Reuniões</h2><div id="lista-reunioes"><p class="ajuda">Carregando…</p></div></div>`;
     el.insertAdjacentHTML('afterbegin', cartaoResultado());
@@ -190,7 +190,7 @@
     alvo.innerHTML = l.map(a => `<article class="ata ${a.apelido === FOCO ? 'foco' : ''}" data-ata="${esc(a.id)}">
       <span class="r-comite">${esc(sigla(a.comite))} · ${fmtData(a.data)} · ${esc(a.reuniao)}</span>
       <h3>${esc(a.titulo)}</h3>
-      ${a.assinatura ? `<p class="presente">✔ Você assinou em ${dataHora(a.quando)}</p><p class="ajuda">Código da sua assinatura: <b>${esc(a.assinatura)}</b> · <a href="validar?c=${encodeURIComponent(a.assinatura)}">conferir</a></p>`
+      ${a.assinatura ? `<p class="presente">✔ Lista assinada com a sua presença em ${dataHora(a.quando)}</p><p class="ajuda">Código da sua assinatura: <b>${esc(a.assinatura)}</b> · <a href="validar?c=${encodeURIComponent(a.assinatura)}">conferir</a></p>`
         : a.status === 'assinatura' ? `<label class="aceite"><input type="checkbox" data-aceite> Confirmo que participei desta reunião e assino a lista de presença com a minha conta Google.</label>
           <div class="botoes" style="margin-top:8px"><button class="btn btn-azul" data-assinar disabled>Assinar a lista de presença</button></div>`
         : '<p class="ajuda">As assinaturas desta lista já foram encerradas.</p>'}

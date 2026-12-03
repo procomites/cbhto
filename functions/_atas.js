@@ -15,11 +15,33 @@ async function corpo(request) { try { return await request.json(); } catch { ret
 const ataDa = (env, rid) => env.DB.prepare('SELECT * FROM atas WHERE reuniao_id = ?').bind(rid).first();
 const papelDe = p => p.numero ? `${p.papel} · cadeira ${p.numero}` : 'Convidado(a)';
 
+// O registro de presença na reunião (pelo participante com a conta Google ou pela mesa) já é a assinatura da lista:
+// cada presente recebe o seu código A-, com a data e a hora da presença. Quem teve a presença retirada perde a assinatura.
+async function assinarPresentes(env, a, s) {
+  if (!a || a.status === 'fechada') return;
+  const ja = {}; for (const x of (await env.DB.prepare('SELECT chave FROM assinaturas WHERE ata_id = ?').bind(a.id).all()).results) ja[x.chave] = 1;
+  const presentes = {}; for (const p of s.presentes) presentes[p.chave] = 1;
+  const novos = s.presentes.filter(p => !ja[p.chave]), sair = Object.keys(ja).filter(k => !presentes[k]);
+  if (!novos.length && !sair.length) return;
+  const emails = novos.filter(p => p.chave.includes('@')).map(p => p.chave);
+  const cad = {};
+  if (emails.length) for (const k of (await env.DB.prepare(`SELECT email, nome, entidade, cpf FROM cadastros WHERE email IN (${emails.map(() => '?').join(',')})`).bind(...emails).all()).results) cad[k.email] = k;
+  const ops = novos.map(p => {
+    const k = cad[p.chave] || {};
+    return env.DB.prepare('INSERT OR IGNORE INTO assinaturas (ata_id, chave, email, nome, entidade, papel, cpf, codigo, quando) VALUES (?,?,?,?,?,?,?,?,?)')
+      .bind(a.id, p.chave, p.chave.includes('@') ? p.chave : null, k.nome || p.nome, k.entidade || p.entidade || p.instituicao || '', papelDe(p) + (p.instituicao ? ' · ' + p.instituicao : ''),
+        k.cpf ? cpfParcial(k.cpf) : '', codigoVerificacao('A'), p.checkin_em || agora());
+  });
+  for (const k of sair) ops.push(env.DB.prepare('DELETE FROM assinaturas WHERE ata_id = ? AND chave = ?').bind(a.id, k));
+  await env.DB.batch(ops);
+}
+
 // resumo para o painel da reunião
 export async function resumoAta(env, rid, s) {
   const a = await ataDa(env, rid);
-  const podem = s.presentes.filter(p => p.chave.includes('@')).length;   // quem entrou com a conta Google pode assinar
+  const podem = s.presentes.length;
   if (!a) return { podem };
+  await assinarPresentes(env, a, s);
   const ass = (await env.DB.prepare('SELECT chave, nome, papel, codigo, quando FROM assinaturas WHERE ata_id = ? ORDER BY quando').bind(a.id).all()).results;
   return { podem, id: a.id, titulo: a.titulo, status: a.status, codigo: a.codigo, criado_em: a.criado_em, aprovado_em: a.aprovado_em, fechada_em: a.fechada_em,
     pdf: a.pdf ? '/arquivos/' + a.pdf : '', pdf_hash: a.pdf_hash || '', assinaturas: ass };
@@ -96,6 +118,7 @@ export async function rotaAta(partes, m, request, env, u, r, admin) {
   if (m === 'POST' && acao === 'fechar') {   // encerra as assinaturas e congela o documento
     if (a.status !== 'assinatura') return erro(a.status === 'pendente' ? 'O título da ata ainda aguarda a aprovação do administrador.' : 'As assinaturas já foram encerradas.');
     if (r.status !== 'encerrada') return erro('Encerre a reunião antes de fechar a lista de presença.');
+    await assinarPresentes(env, a, await situacao(env, r));
     const dados = await montarDocumento(env, r, a), txt = JSON.stringify(dados);
     await env.DB.prepare("UPDATE atas SET status = 'fechada', fechada_em = ?, dados = ?, dados_hash = ? WHERE id = ?").bind(dados.gerado_em, txt, await sha256(txt), a.id).run();
     await registrar(env, u, 'encerrou assinaturas da ata', 'reunião', r.id, a.titulo);
@@ -121,9 +144,8 @@ export async function rotaAta(partes, m, request, env, u, r, admin) {
     return json({ ok: true });
   }
   if (m === 'DELETE' && !acao) {
-    const n = (await env.DB.prepare('SELECT COUNT(*) n FROM assinaturas WHERE ata_id = ?').bind(a.id).first()).n;
-    if (n || a.status === 'fechada') return erro('A ata já tem assinaturas e não pode ser excluída.');
-    await env.DB.prepare('DELETE FROM atas WHERE id = ?').bind(a.id).run();
+    if (a.status === 'fechada') return erro('A lista desta ata já foi encerrada e não pode ser excluída.');
+    await env.DB.batch([env.DB.prepare('DELETE FROM assinaturas WHERE ata_id = ?').bind(a.id), env.DB.prepare('DELETE FROM atas WHERE id = ?').bind(a.id)]);
     await registrar(env, u, 'excluiu ata', 'reunião', r.id, a.titulo);
     return json({ ok: true });
   }
