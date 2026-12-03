@@ -37,21 +37,18 @@ export async function montarDocumento(env, r, ata) {
   ]);
   const cad = {}; for (const k of cads.results) cad[k.email] = k;
   const assin = {}; for (const a of ass.results) assin[a.chave] = a;
-  const porChave = {}; for (const p of s.presentes) porChave[p.chave] = p;
   const ordem = p => (p.numero ? 0 : 1);
   const participantes = s.presentes.slice().sort((a, b) => ordem(a) - ordem(b) || (a.numero || 0) - (b.numero || 0) || a.nome.localeCompare(b.nome)).map(p => {
     const k = cad[p.chave], a = assin[p.chave];
     return { nome: p.nome, entidade: (k && k.entidade) || p.entidade || p.instituicao || '', participacao: papelDe(p), instituicao: p.instituicao || '', segmento: p.segmento || '',
-      cpf: k ? cpfParcial(k.cpf) : '', vota: !!p.vota, presenca_em: p.checkin_em, modo: p.modo || 'manual',
+      cpf: k ? cpfParcial(k.cpf) : '', vota: !!p.vota, presenca_em: p.checkin_em,
       assinatura: a ? { codigo: a.codigo, quando: a.quando } : null };
   });
+  // voto secreto no documento: só o resultado (quem votou e como fica só no painel da mesa e dos administradores)
   const votacoes = vs.results.map(v => {
     const res = v.resultado ? JSON.parse(v.resultado) : {};
-    const votos = vt.results.filter(x => x.votacao_id === v.id).map(x => {
-      const p = porChave[x.chave] || {};
-      return { nome: x.nome, instituicao: p.instituicao || p.entidade || '', voto: NOME_VOTO[x.voto] || x.voto, registro: x.por ? 'mesa' : 'link', codigo: x.codigo || '', quando: x.quando };
-    }).sort((a, b) => a.nome.localeCompare(b.nome));
-    return { ordem: v.ordem, titulo: v.titulo, codigo: v.codigo || '', encerrada_em: v.encerrada_em, favor: res.favor || 0, contra: res.contra || 0, abstencao: res.abstencao || 0, resultado: res.resultado || '', votos };
+    return { ordem: v.ordem, titulo: v.titulo, codigo: v.codigo || '', encerrada_em: v.encerrada_em, favor: res.favor || 0, contra: res.contra || 0, abstencao: res.abstencao || 0, resultado: res.resultado || '',
+      votantes: vt.results.filter(x => x.votacao_id === v.id).length };
   });
   return {
     codigo: ata ? ata.codigo : '', titulo: ata ? ata.titulo : '',
@@ -88,7 +85,7 @@ export async function rotaAta(partes, m, request, env, u, r, admin) {
   }
   if (!a) return erro('Cadastre primeiro o título da ata.', 404);
 
-  if (m === 'GET' && acao === 'dados') return a.dados ? json(JSON.parse(a.dados)) : erro('As assinaturas ainda não foram encerradas.');
+  if (m === 'GET' && acao === 'dados') return a.dados ? json(semVotoNominal(JSON.parse(a.dados))) : erro('As assinaturas ainda não foram encerradas.');
   if (m === 'POST' && acao === 'aprovar') {
     if (!admin) return erro('Apenas o administrador aprova o título da ata.', 403);
     if (a.status !== 'pendente') return erro('Esta ata já foi aprovada.');
@@ -159,11 +156,17 @@ export async function assinarAta(env, s, ataId) {
 }
 
 // ---------- validação pública (/api/validar) ----------
-const publicaReuniao = r => ({ comite: r.comite, sigla: sigla(r.comite), titulo: r.titulo, tipo: r.tipo, data: r.data, hora: r.hora, local: r.local });
+// listas fechadas antes do voto secreto podem ter os votos nominais guardados: nunca saem na validação pública
+function semVotoNominal(d) {
+  for (const v of d.votacoes || []) { if (v.votos) { v.votantes = v.votos.length; delete v.votos; } }
+  for (const p of d.participantes || []) delete p.modo;
+  return d;
+}
+const publicaReuniao = r =>({ comite: r.comite, sigla: sigla(r.comite), titulo: r.titulo, tipo: r.tipo, data: r.data, hora: r.hora, local: r.local });
 async function documento(env, a) {
   const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(a.reuniao_id).first();
   const base = { tipo: 'documento', codigo: a.codigo, titulo: a.titulo, situacao: a.status, reuniao: r ? publicaReuniao(r) : null };
-  if (a.status === 'fechada') return Object.assign(base, { fechada_em: a.fechada_em, dados: JSON.parse(a.dados || '{}'), dados_hash: a.dados_hash, pdf: a.pdf ? '/arquivos/' + a.pdf : '', pdf_hash: a.pdf_hash || '' });
+  if (a.status === 'fechada') return Object.assign(base, { fechada_em: a.fechada_em, dados: semVotoNominal(JSON.parse(a.dados || '{}')), dados_hash: a.dados_hash, pdf: a.pdf ? '/arquivos/' + a.pdf : '', pdf_hash: a.pdf_hash || '' });
   const ass = (await env.DB.prepare('SELECT nome, entidade, papel, cpf, codigo, quando FROM assinaturas WHERE ata_id = ? ORDER BY quando').bind(a.id).all()).results;
   return Object.assign(base, { assinaturas: ass });
 }
@@ -181,10 +184,11 @@ export async function validar(env, c, h) {
     return { tipo: 'assinatura', codigo: s.codigo, nome: s.nome, entidade: s.entidade, papel: s.papel, cpf: s.cpf, quando: s.quando, ata: { titulo: s.titulo, codigo: s.doc, situacao: s.status }, reuniao: r ? publicaReuniao(r) : null };
   }
   if (/^V-[A-Z0-9]{8}$/.test(c)) {
-    const v = await env.DB.prepare('SELECT v.nome, v.voto, v.quando, v.por, v.codigo, x.titulo, x.status, x.resultado, x.codigo vcod, x.reuniao_id FROM votos v JOIN votacoes x ON x.id = v.votacao_id WHERE v.codigo = ?').bind(c).first();
+    // voto secreto: confirma só que o voto foi registrado e contado, sem dizer de quem nem qual
+    const v = await env.DB.prepare('SELECT v.quando, v.codigo, x.titulo, x.status, x.resultado, x.codigo vcod, x.reuniao_id FROM votos v JOIN votacoes x ON x.id = v.votacao_id WHERE v.codigo = ?').bind(c).first();
     if (!v) return null;
     const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(v.reuniao_id).first();
-    return { tipo: 'voto', codigo: v.codigo, nome: v.nome, voto: NOME_VOTO[v.voto] || v.voto, quando: v.quando, registro: v.por ? 'mesa' : 'link',
+    return { tipo: 'voto', codigo: v.codigo, quando: v.quando,
       votacao: { titulo: v.titulo, situacao: v.status, codigo: v.vcod || '', resultado: v.resultado ? JSON.parse(v.resultado).resultado : '' }, reuniao: r ? publicaReuniao(r) : null };
   }
   if (/^VT-[A-Z0-9]{8}$/.test(c)) {
@@ -192,9 +196,8 @@ export async function validar(env, c, h) {
     if (!x) return null;
     const r = await env.DB.prepare('SELECT * FROM reunioes WHERE id = ?').bind(x.reuniao_id).first();
     const lista = (await votacoesDa(env, x.reuniao_id, null)).find(v => v.id === x.id) || {};
-    const votos = (await env.DB.prepare('SELECT nome, voto, por, codigo FROM votos WHERE votacao_id = ? ORDER BY nome').bind(x.id).all()).results
-      .map(v => ({ nome: v.nome, voto: NOME_VOTO[v.voto] || v.voto, registro: v.por ? 'mesa' : 'link', codigo: v.codigo || '' }));
-    return { tipo: 'votacao', codigo: x.codigo, titulo: x.titulo, encerrada_em: x.encerrada_em, favor: lista.favor, contra: lista.contra, abstencao: lista.abstencao, resultado: lista.resultado, votos, reuniao: r ? publicaReuniao(r) : null };
+    const n = (await env.DB.prepare('SELECT COUNT(*) n FROM votos WHERE votacao_id = ?').bind(x.id).first()).n;
+    return { tipo: 'votacao', codigo: x.codigo, titulo: x.titulo, encerrada_em: x.encerrada_em, favor: lista.favor, contra: lista.contra, abstencao: lista.abstencao, resultado: lista.resultado, votantes: n, reuniao: r ? publicaReuniao(r) : null };
   }
   const a = await env.DB.prepare('SELECT * FROM atas WHERE codigo = ?').bind(c).first();
   return a && a.status !== 'pendente' ? await documento(env, a) : null;

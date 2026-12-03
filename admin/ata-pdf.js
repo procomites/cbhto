@@ -76,10 +76,10 @@
       startY: y, margin: { left: M, right: M, bottom: 22 },
       head: [['#', 'Nome', 'Entidade', 'Participação', 'CPF', 'Presença', 'Assinatura eletrônica']],
       body: ps.map((p, i) => [i + 1, p.nome, p.entidade, p.participacao + (p.vota ? '' : p.participacao.startsWith('Convidado') ? '' : ' (sem voto)'), p.cpf || '–',
-        `${hora(p.presenca_em)} (${MODO[p.modo] || p.modo})`, p.assinatura ? `${p.assinatura.codigo}\n${dataHora(p.assinatura.quando)}` : (oficial ? 'Não assinou' : '–')]),
+        dataHora(p.presenca_em), p.assinatura ? p.assinatura.codigo : (oficial ? 'Não assinou' : '–')]),
       styles: { fontSize: 7.6, cellPadding: 1.6, valign: 'middle', lineColor: [200, 208, 220], lineWidth: 0.15 },
       headStyles: { fillColor: AZUL, textColor: 255, fontStyle: 'bold' },
-      columnStyles: { 0: { cellWidth: 7, halign: 'center' }, 1: { cellWidth: 40, fontStyle: 'bold' }, 2: { cellWidth: 40 }, 3: { cellWidth: 28 }, 4: { cellWidth: 21 }, 5: { cellWidth: 18 }, 6: { cellWidth: 28 } },
+      columnStyles: { 0: { cellWidth: 7, halign: 'center' }, 1: { cellWidth: 40, fontStyle: 'bold' }, 2: { cellWidth: 40 }, 3: { cellWidth: 28 }, 4: { cellWidth: 21 }, 5: { cellWidth: 22 }, 6: { cellWidth: 24 } },
       alternateRowStyles: { fillColor: [244, 247, 251] }
     });
     y = doc.lastAutoTable.finalY + 4;
@@ -95,22 +95,13 @@
     const evs = (dados.eventos || []).map(textoEvento).filter(Boolean);
     if (evs.length) { linha('Instalação da reunião', { negrito: true, tam: 10, cor: AZUL, depois: 1 }); evs.forEach(t => linha('• ' + t)); y += 2; }
 
-    // votações nominais
+    // votações: voto secreto, só o resultado
     if ((dados.votacoes || []).length) {
       linha('Votações', { negrito: true, tam: 10, cor: AZUL, depois: 1 });
       for (const v of dados.votacoes) {
-        if (y > 250) { doc.addPage(); y = 18; }
+        if (y > 260) { doc.addPage(); y = 18; }
         linha(`Item ${v.ordem}: ${v.titulo}`, { negrito: true, tam: 9 });
-        linha(`Resultado: ${v.resultado} – ${v.favor} a favor, ${v.contra} contra, ${v.abstencao} abstenção(ões) (maioria simples dos votos). Código da votação: ${v.codigo || '–'}. Encerrada às ${hora(v.encerrada_em)}.`, { depois: 1 });
-        doc.autoTable({
-          startY: y, margin: { left: M, right: M, bottom: 22 },
-          head: [['Nome', 'Instituição', 'Voto', 'Registro', 'Código do voto']],
-          body: v.votos.map(x => [x.nome, x.instituicao, x.voto, x.registro === 'mesa' ? 'pela mesa' : 'pelo link', x.codigo || '–']),
-          styles: { fontSize: 7.4, cellPadding: 1.3, lineColor: [210, 216, 226], lineWidth: 0.12 },
-          headStyles: { fillColor: [230, 236, 245], textColor: AZUL, fontStyle: 'bold' },
-          columnStyles: { 0: { cellWidth: 52, fontStyle: 'bold' }, 1: { cellWidth: 62 }, 2: { cellWidth: 20 }, 3: { cellWidth: 20 }, 4: { cellWidth: 28 } }
-        });
-        y = doc.lastAutoTable.finalY + 4;
+        linha(`Resultado: ${v.resultado} – ${v.favor} a favor, ${v.contra} contra, ${v.abstencao} abstenção(ões) (maioria simples dos votos). Votação secreta, encerrada às ${hora(v.encerrada_em)}. Código da votação: ${v.codigo || '–'}.`, { depois: 2 });
       }
     }
 

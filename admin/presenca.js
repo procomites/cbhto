@@ -49,6 +49,7 @@
       if (!d.atingido) b.push('<button data-c="sem-quorum" class="vermelho">Encerrar por falta de quórum</button>');
     }
     if (aberta) b.push(vt ? `<button data-c="fim-votacao" data-v="${esc(vt.id)}" class="vermelho">Encerrar votação</button>` : '<button data-c="votar" class="azul">Colocar em votação</button>');
+    if (aberta && !vt && !E.livre) b.push('<button data-c="encerrar" class="vermelho">Encerrar reunião</button>');
     b.push('<button data-c="ocultar" class="leve">Ocultar controles</button>');
     return b.join('');
   }
@@ -60,6 +61,7 @@
       if (c === 'continuar' && confirm(D.atingido ? 'Instalar a reunião com quórum?' : 'Continuar a reunião com os presentes, sem quórum? A decisão fica registrada para a ata.')) await api('/continuar', {});
       if (c === 'sem-quorum' && confirm('Encerrar a reunião por falta de quórum? A decisão fica registrada para a ata.')) await api('/sem-quorum', {});
       if (c === 'votar') { const t = prompt('O que será votado?\nEx.: Aprovação da ata da 3ª Reunião Ordinária'); if (t && t.trim().length >= 3) await api('/votacao', { titulo: t.trim() }); }
+      if (c === 'encerrar' && confirm('Encerrar a reunião? Ninguém mais consegue registrar presença nem votar. Depois, no painel, colete as assinaturas e gere a lista de presença em PDF.')) await api('/encerrar', {});
       if (c === 'fim-votacao' && confirm('Encerrar a votação e mostrar o resultado?')) await api('/votacao/' + el.dataset.v + '/encerrar', {});
     } catch (e) { alert(e.message); }
     CTL = ''; clearTimeout(TIMER); atualizar();
