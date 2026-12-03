@@ -41,7 +41,7 @@ button{font:inherit;cursor:pointer}
 .marca{display:flex;align-items:center;flex:none}
 .marca img{height:44px;width:auto}
 .menu{display:flex;align-items:center;gap:2px;margin:0 auto;padding:5px;background:rgba(255,255,255,.12);border-radius:999px}
-.menu>a,.menu .sub>button{display:flex;align-items:center;gap:6px;padding:9px 16px;border-radius:999px;color:#fff;text-decoration:none;font-weight:500;font-size:.9375rem;background:none;border:0;white-space:nowrap}
+.menu>a,.menu .sub>button{display:flex;align-items:center;gap:6px;padding:9px 14px;border-radius:999px;color:#fff;text-decoration:none;font-weight:500;font-size:.9375rem;background:none;border:0;white-space:nowrap}
 .menu>a:hover,.menu .sub>button:hover,.menu .sub.aberto>button,.menu>a.ativo,.menu .sub.ativo>button{background:rgba(255,255,255,.18);color:#fff}
 .menu .sub{position:relative}
 .menu .sub>button svg{width:14px;height:14px;transition:.2s}
@@ -53,6 +53,7 @@ button{font:inherit;cursor:pointer}
 .painel .bolinha{width:10px;height:10px;border-radius:50%;flex:none}
 .painel .sigla{font-weight:600;min-width:72px;color:var(--marinho)}
 .painel-comites{min-width:380px}
+.painel-reunioes{min-width:300px}
 .redes{display:flex;gap:8px;flex:none}
 .redes a{width:36px;height:36px;border-radius:50%;border:1.5px solid rgba(255,255,255,.75);display:grid;place-items:center;color:#fff;transition:.2s}
 .redes a:hover{background:#fff;color:var(--azul)}
@@ -342,7 +343,7 @@ a.chip:hover{color:#fff;filter:brightness(1.08)}
 
 /* ---------- rodapé ---------- */
 .rodape{background:var(--marinho);color:#c5d4e6;padding:64px 0 0;font-size:.9375rem}
-.rodape .colunas{display:grid;grid-template-columns:1.3fr repeat(4,1fr);gap:32px}
+.rodape .colunas{display:grid;grid-template-columns:1.3fr repeat(5,1fr);gap:28px}
 .rodape .logo-rod img{height:56px;width:auto;margin-bottom:16px}
 .rodape .logo-rod p{color:#9fb4cc;font-size:.875rem}
 .rodape .redes{margin:18px 0}
@@ -366,6 +367,9 @@ a.chip:hover{color:#fff;filter:brightness(1.08)}
   .redes a{width:32px;height:32px}
   .logos-comites{grid-template-columns:repeat(4,1fr)}
 }
+@media (max-width:1100px){
+  .topo .redes{display:none}
+}
 @media (max-width:1020px){
   .topo .wrap{height:66px}
   .marca img{height:38px}
@@ -378,7 +382,7 @@ a.chip:hover{color:#fff;filter:brightness(1.08)}
   .painel a{color:#e6eef8}
   .painel a:hover{background:rgba(255,255,255,.08);color:#fff}
   .painel .sigla{color:#fff}
-  .painel-comites{min-width:0}
+  .painel-comites,.painel-reunioes{min-width:0}
   .abas-comite{top:66px}
   .g3,.g4{grid-template-columns:repeat(2,1fr)}
   .mapa-area,.sobre-faixa,.com-lateral,.destaque{grid-template-columns:1fr}

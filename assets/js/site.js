@@ -189,7 +189,7 @@
   }
   function cabecalho() {
     const pag = document.body.dataset.pagina;
-    const sub = (id, rot, html, cls) => `<div class="sub${pag === id ? ' ativo' : ''}"><button type="button" aria-expanded="false">${rot}${I.seta}</button><div class="painel ${cls || ''}">${html}</div></div>`;
+    const sub = (id, rot, html, cls) => `<div class="sub${[].concat(id).includes(pag) ? ' ativo' : ''}"><button type="button" aria-expanded="false">${rot}${I.seta}</button><div class="painel ${cls || ''}">${html}</div></div>`;
     const t = document.getElementById('topo');
     if (!t) return;
     t.outerHTML = `<header class="topo"><div class="wrap">
@@ -199,6 +199,7 @@
         ${sub('cbhto', 'CBHTO', `<a href="cbhto.html">Sobre o CBHTO</a><a href="cbhto.html#comite">O que é um comitê de bacia</a><a href="cbhto.html#duvidas">Dúvidas frequentes</a><a href="cbhto.html#apoio">Apoio técnico aos comitês</a>`)}
         ${sub('comite', 'Comitês', COMITES.map(c => `<a href="comite.html?c=${c.id}"><span class="bolinha" style="background:${c.cor}"></span><span class="sigla">${c.sigla}</span>${esc(c.curto)}</a>`).join(''), 'painel-comites')}
         ${sub('documentos', 'Documentos', CATS_GERAIS.map(k => `<a href="documentos.html?cat=${k[0]}">${k[1]}</a>`).join(''))}
+        ${sub(['sala', 'validar'], 'Reuniões', `<a href="sala.html">Sala de Reuniões</a><a href="validar.html">Validar assinatura ou documento</a><a href="index.html#agenda-secao">Agenda das reuniões</a>`, 'painel-reunioes')}
         <a href="noticias.html" class="${pag === 'noticias' || pag === 'noticia' ? 'ativo' : ''}">Notícias</a>
         <a href="galeria.html" class="${pag === 'galeria' ? 'ativo' : ''}">Galeria</a>
         <a href="contato.html" class="${pag === 'contato' ? 'ativo' : ''}">Fale conosco</a>
@@ -223,6 +224,7 @@
       <div><h4>CBHTO</h4><ul><li><a href="cbhto.html">Sobre o CBHTO</a></li><li><a href="cbhto.html#comite">O que é um comitê</a></li><li><a href="cbhto.html#duvidas">Dúvidas frequentes</a></li><li><a href="cbhto.html#apoio">Apoio técnico</a></li></ul></div>
       <div><h4>Comitês</h4><ul>${COMITES.map(c => `<li><a href="comite.html?c=${c.id}">${c.sigla} – ${esc(c.curto)}</a></li>`).join('')}</ul></div>
       <div><h4>Documentos</h4><ul>${CATS_GERAIS.map(k => `<li><a href="documentos.html?cat=${k[0]}">${k[1]}</a></li>`).join('')}</ul></div>
+      <div><h4>Reuniões</h4><ul><li><a href="sala.html">Sala de Reuniões</a></li><li><a href="validar.html">Validar assinatura ou documento</a></li><li><a href="index.html#agenda-secao">Agenda das reuniões</a></li></ul></div>
       <div><h4>Publicações</h4><ul><li><a href="noticias.html">Notícias</a></li><li><a href="galeria.html">Galeria de fotos</a></li><li><a href="contato.html">Fale conosco</a></li></ul></div>
     </div>
     <div class="apoio"><span>Apoio</span><img src="assets/img/logos/semarh_governo_to_negativo.svg" alt="SEMARH – Governo do Tocantins"><a href="cbhto.html#apoio"><img src="assets/img/logos/procomites_negativo.svg" alt="Procomitês Tocantins"></a></div></div>
