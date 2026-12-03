@@ -45,7 +45,7 @@ async function assinarPresentes(env, a, s) {
   const ops = novos.map(p => {
     const k = cad[p.chave] || {};
     return env.DB.prepare('INSERT OR IGNORE INTO assinaturas (ata_id, chave, email, nome, entidade, papel, cpf, codigo, quando) VALUES (?,?,?,?,?,?,?,?,?)')
-      .bind(a.id, p.chave, p.chave.includes('@') ? p.chave : null, k.nome || p.nome, k.entidade || p.entidade || p.instituicao || '', papelDe(p) + (p.instituicao ? ' · ' + p.instituicao : ''),
+      .bind(a.id, p.chave, p.chave.includes('@') ? p.chave : null, k.nome || p.nome, p.instituicao || k.entidade || p.entidade || '', papelDe(p) + (p.instituicao ? ' · ' + p.instituicao : ''),
         cpfDe(p), codigoVerificacao('A'), p.checkin_em || agora());
   });
   for (const p of mudou) ops.push(env.DB.prepare('UPDATE assinaturas SET cpf = ? WHERE ata_id = ? AND chave = ?').bind(cpfDe(p), a.id, p.chave));
@@ -80,7 +80,7 @@ export async function montarDocumento(env, r, ata) {
   const ordem = p => (p.numero ? 0 : 1);
   const participantes = s.presentes.slice().sort((a, b) => ordem(a) - ordem(b) || (a.numero || 0) - (b.numero || 0) || a.nome.localeCompare(b.nome)).map(p => {
     const k = cad[p.chave], a = assin[p.chave];
-    return { nome: p.nome, entidade: (k && k.entidade) || p.entidade || p.instituicao || '', participacao: papelDe(p), instituicao: p.instituicao || '', segmento: p.segmento || '',
+    return { nome: p.nome, entidade: p.instituicao || (k && k.entidade) || p.entidade || '', participacao: papelDe(p), instituicao: p.instituicao || '', segmento: p.segmento || '',
       cpf: cpfParcial(cpfs[p.chave] || ''), vota: !!p.vota, presenca_em: p.checkin_em,
       assinatura: a ? { codigo: a.codigo, quando: a.quando } : null };
   });

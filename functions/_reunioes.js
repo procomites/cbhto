@@ -377,7 +377,7 @@ const publica = r => ({ id: r.id, apelido: r.apelido || r.id, comite: r.comite, 
 
 export async function reunioesDoParticipante(env, email, cadastro) {
   const v = await vinculosDo(env, email);
-  const comites = [...new Set(v.map(x => x.comite).concat(cadastro && cadastro.comite ? [cadastro.comite] : []))]; if (comites.length) comites.push('cbhto');   // reuniões conjuntas do CBHTO
+  const comites = [...new Set(v.map(x => x.comite).concat(String((cadastro && cadastro.comite) || '').split(',').filter(Boolean)))];   // pode ser membro de vários comitês if (comites.length) comites.push('cbhto');   // reuniões conjuntas do CBHTO
   const ph = comites.map(() => '?').join(',') || "''";
   const r = await env.DB.prepare(`SELECT r.*, p.resposta, p.checkin_em FROM reunioes r LEFT JOIN presencas p ON p.reuniao_id = r.id AND p.chave = ?
     WHERE (r.comite IN (${ph}) OR p.chave IS NOT NULL) AND r.status IN ('agendada','aberta') AND (r.data >= ? OR r.status = 'aberta')
@@ -413,7 +413,7 @@ export async function responder(env, s, cad, id, resposta) {
   await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, email, nome, entidade, cadeira_id, resposta, respondido_em) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(reuniao_id, chave) DO UPDATE SET resposta=excluded.resposta, respondido_em=excluded.respondido_em, nome=excluded.nome, entidade=excluded.entidade,
     cadeira_id=COALESCE(presencas.cadeira_id, excluded.cadeira_id)`)
-    .bind(r.id, s.email, s.email, cad.nome, cad.entidade, c ? c.id : null, resposta, agora()).run();
+    .bind(r.id, s.email, s.email, cad.nome, (c && c.instituicao) || cad.entidade, c ? c.id : null, resposta, agora()).run();   // membro de vários comitês: a instituição da cadeira deste comitê
 }
 
 // presença pelo QR Code (tíquete) ou pelo link da reunião (endereço curto), sempre com a reunião aberta
@@ -430,7 +430,7 @@ export async function registrarPresenca(env, s, cad, tiquete, reuniao) {
   await env.DB.prepare(`INSERT INTO presencas (reuniao_id, chave, email, nome, entidade, cadeira_id, checkin_em, checkin_modo) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(reuniao_id, chave) DO UPDATE SET nome=excluded.nome, entidade=excluded.entidade, cadeira_id=COALESCE(excluded.cadeira_id, presencas.cadeira_id),
     checkin_em=COALESCE(presencas.checkin_em, excluded.checkin_em), checkin_modo=COALESCE(presencas.checkin_modo, excluded.checkin_modo)`)
-    .bind(r.id, s.email, s.email, cad.nome, cad.entidade, c ? c.id : null, agora(), modo).run();
+    .bind(r.id, s.email, s.email, cad.nome, (c && c.instituicao) || cad.entidade, c ? c.id : null, agora(), modo).run();
   return { reuniao: publica(r), cadeira: c };
 }
 

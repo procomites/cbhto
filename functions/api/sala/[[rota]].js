@@ -12,7 +12,7 @@ async function estado(env, s) {
   const c = await env.DB.prepare('SELECT * FROM cadastros WHERE email = ?').bind(s.email).first();
   return {
     logado: true, email: s.email, nomeGoogle: s.nomeGoogle,
-    cadastro: c ? { nome: c.nome, entidade: c.entidade, comite: c.comite || '', cpf: cpfParcial(c.cpf), nascimento: c.nascimento, telefone: c.telefone || '', atualizado_em: c.atualizado_em } : null,
+    cadastro: c ? { nome: c.nome, entidade: c.entidade, comite: (c.comite || '').split(',')[0], comites: (c.comite || '').split(',').filter(Boolean), cpf: cpfParcial(c.cpf), nascimento: c.nascimento, telefone: c.telefone || '', atualizado_em: c.atualizado_em } : null,
     vinculos: await vinculosDo(env, s.email)
   };
 }
@@ -77,11 +77,14 @@ export async function onRequest({ request, env, params }) {
 
     if (rota === 'cadastro' && m === 'POST') {
       const b = await corpo(request);
-      const nome = texto(b.nome, 120), entidade = texto(b.entidade, 200), comite = texto(b.comite, 20);
+      const nome = texto(b.nome, 120), entidade = texto(b.entidade, 200);
+      // a pessoa pode ser membro de mais de um comitê: guarda a lista separada por vírgula (ex.: "cbhlp,cbhrf")
+      const lista = Array.isArray(b.comites) ? b.comites : (b.comite ? [b.comite] : []);
+      if (lista.some(x => !COMITES.includes(x))) return erro('Comitê inválido.');
+      const comite = [...new Set(lista)].join(',');
       const cpf = String(b.cpf || '').replace(/\D/g, '').slice(0, 11), nasc = texto(b.nascimento, 10), tel = texto(b.telefone, 20).replace(/[^\d()+\s-]/g, '');
       if (nome.split(' ').filter(Boolean).length < 2) return erro('Escreva o nome completo.');
       if (entidade.length < 2) return erro('Informe a entidade que você representa.');
-      if (comite && !COMITES.includes(comite)) return erro('Comitê inválido.');
       const ja = await env.DB.prepare('SELECT cpf FROM cadastros WHERE email = ?').bind(s.email).first();
       const cpfFinal = cpf || (ja && b.manterCpf ? ja.cpf : '');
       if (!cpfValido(cpfFinal)) return erro('CPF inválido. Confira os números.');

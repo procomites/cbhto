@@ -67,3 +67,10 @@
 .v-tabela th{background:#eef3f9;color:#023971}
 code.hash{word-break:break-all;font-size:.82rem}
 .resultado h3{color:#023971;margin:18px 0 6px;font-size:1.02rem}
+
+/* cadastro: membro de um ou mais comitês */
+.c-comites{border:1px solid var(--linha,#d6dde8);border-radius:10px;padding:10px 14px 12px;margin:0}
+.c-comites legend{font-weight:700;padding:0 6px}
+.c-comites .opcoes{display:grid;gap:6px;margin-top:8px}
+.c-comites .opcoes label{display:flex;gap:8px;align-items:flex-start;font-weight:400;cursor:pointer;line-height:1.35}
+.c-comites .opcoes input{margin-top:3px;width:auto}

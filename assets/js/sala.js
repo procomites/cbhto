@@ -137,13 +137,17 @@
 
   function telaCadastro(editar) {
     const c = EST.cadastro || {};
+    // comitês já marcados no cadastro + os das cadeiras às quais o secretário já ligou a pessoa
+    const meus = [...new Set((c.comites || (c.comite ? [c.comite] : [])).concat((EST.vinculos || []).map(x => x.comite)))];
     el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>${editar ? 'Alterar meus dados' : 'Complete o seu cadastro'}</h2><span class="conta"><span class="ajuda">${esc(EST.email)}</span> <button type="button" class="link-btn" id="c-trocar">Não é você? Entrar com outra conta</button></span></div>
       <p class="ajuda" style="margin-top:0">Esses dados identificam você nas listas de presença e nas assinaturas. CPF e data de nascimento não são publicados.</p>
       <form id="f-cad" novalidate>
         <div><label for="c-nome">Nome completo</label><input id="c-nome" maxlength="120" autocomplete="name" value="${esc(c.nome || EST.nomeGoogle || '')}" required></div>
-        <div><label for="c-ent">Entidade que representa</label><input id="c-ent" maxlength="200" value="${esc(c.entidade || '')}" placeholder="Ex.: Prefeitura Municipal de Porto Nacional" required></div>
-        <div><label for="c-com">Comitê do qual você é membro</label><select id="c-com"><option value="">Não sou membro (participo como convidado)</option>${COMITES.map(x => `<option value="${x.id}" ${c.comite === x.id ? 'selected' : ''}>${x.sigla} – ${esc(x.curto || x.nome)}</option>`).join('')}</select>
-          <div class="ajuda">Se você representa cadeiras em mais de um comitê, escolha um; o secretário de cada comitê faz a ligação com as demais.</div></div>
+        <div><label for="c-ent">Entidade que representa</label><input id="c-ent" maxlength="200" value="${esc(c.entidade || '')}" placeholder="Ex.: Prefeitura Municipal de Porto Nacional" required>
+          <div class="ajuda">Se representa entidades diferentes em cada comitê, escreva a principal. Na lista de presença de cada reunião aparece a instituição da sua cadeira naquele comitê.</div></div>
+        <fieldset class="c-comites"><legend>Comitês dos quais você é membro</legend>
+          <div class="ajuda" style="margin-top:0">Marque todos os comitês em que você tem cadeira (titular ou suplente). Se não for membro de nenhum, deixe em branco: você participa como convidado(a).</div>
+          <div class="opcoes">${COMITES.map(x => `<label><input type="checkbox" name="c-com" value="${x.id}" ${meus.includes(x.id) ? 'checked' : ''}> <b>${x.sigla}</b> – ${esc(x.curto || x.nome)}</label>`).join('')}</div></fieldset>
         <div class="duas"><div><label for="c-cpf">CPF</label><input id="c-cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${c.cpf ? esc(c.cpf) + ' (manter)' : '000.000.000-00'}"></div>
           <div><label for="c-nasc">Data de nascimento</label><input id="c-nasc" type="date" value="${esc(c.nascimento || '')}" required></div></div>
         <div><label for="c-tel">Telefone (WhatsApp)</label><input id="c-tel" inputmode="tel" maxlength="20" value="${esc(c.telefone || '')}" placeholder="(63) 90000-0000"><div class="ajuda">Opcional.</div></div>
@@ -157,7 +161,7 @@
     document.getElementById('c-trocar').onclick = sair;
     document.getElementById('f-cad').onsubmit = async ev => {
       ev.preventDefault();
-      const b = { nome: val('c-nome'), entidade: val('c-ent'), comite: val('c-com'), cpf: val('c-cpf'), manterCpf: !!c.cpf, nascimento: val('c-nasc'), telefone: val('c-tel'), aceite: document.getElementById('c-aceite').checked };
+      const b = { nome: val('c-nome'), entidade: val('c-ent'), comites: [...document.querySelectorAll('input[name=c-com]:checked')].map(x => x.value), cpf: val('c-cpf'), manterCpf: !!c.cpf, nascimento: val('c-nasc'), telefone: val('c-tel'), aceite: document.getElementById('c-aceite').checked };
       try { EST = await api('cadastro', b); desenhar(); window.scrollTo(0, 0); } catch (e) { mostrarErro(e.message); }
     };
   }
@@ -165,10 +169,12 @@
 
   function telaPainel() {
     const c = EST.cadastro, v = EST.vinculos || [];
-    const vinc = v.length
+    // membro de vários comitês: mostra cada cadeira ligada e, à parte, os comitês marcados que ainda aguardam a ligação
+    const ligados = new Set(v.map(x => x.comite)), falta = (c.comites || []).filter(x => !ligados.has(x));
+    const vinc = (v.length || falta.length)
       ? v.map(x => `<div class="vinc"><b>${esc(sigla(x.comite))} · Cadeira ${esc(x.numero)} – ${esc(x.vaga)}</b><br>${esc(x.instituicao)} <span class="ajuda">(${esc(x.segmento)})</span></div>`).join('')
-      : c.comite ? `<div class="espera"><b>Aguardando vinculação.</b> O presidente ou o secretário do ${esc(sigla(c.comite))} vai ligar o seu cadastro à sua cadeira. Enquanto isso, você pode participar das reuniões normalmente.</div>`
-        : '<div class="espera">Você está cadastrado(a) como <b>convidado(a)</b>: pode registrar presença nas reuniões, mas não vota.</div>';
+        + (falta.length ? `<div class="espera"><b>Aguardando vinculação: ${falta.map(x => esc(sigla(x))).join(', ')}.</b> O presidente ou o secretário ${falta.length > 1 ? 'de cada comitê' : 'do ' + esc(sigla(falta[0]))} vai ligar o seu cadastro à sua cadeira. Enquanto isso, você pode participar das reuniões normalmente.</div>` : '')
+      : '<div class="espera">Você está cadastrado(a) como <b>convidado(a)</b>: pode registrar presença nas reuniões, mas não vota.</div>';
     el.innerHTML = `<div class="cartao-sala"><div class="quem"><h2>Olá, ${esc(c.nome.split(' ')[0])}!</h2><span class="botoes"><button class="btn btn-sm btn-linha" id="b-editar">Alterar meus dados</button><button class="btn btn-sm btn-linha" id="b-sair">Sair</button></span></div>
         <dl><dt>Nome</dt><dd>${esc(c.nome)}</dd><dt>Entidade</dt><dd>${esc(c.entidade)}</dd><dt>E-mail</dt><dd>${esc(EST.email)}</dd><dt>CPF</dt><dd>${esc(c.cpf)}</dd></dl></div>
       <div class="cartao-sala" id="cartao-atas" hidden><h2>Listas de presença assinadas</h2><div id="lista-atas"></div></div>

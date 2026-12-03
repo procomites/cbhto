@@ -82,11 +82,25 @@ export async function rotaMembros(id, m, request, env, u) {
     if (!COMITES.includes(comite) || !podeVincular(comite)) return erro('Sem acesso aos cadastros deste comitê.', 403);
     const r = await env.DB.prepare(`SELECT k.email, k.nome, k.entidade, k.cpf, k.nascimento, k.telefone, k.criado_em,
       (SELECT COUNT(*) FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id WHERE lower(r.email) = k.email AND c.comite = ?) vinculos
-      FROM cadastros k WHERE k.comite = ? ORDER BY vinculos, k.nome`).bind(comite, comite).all();
+      FROM cadastros k WHERE (',' || COALESCE(k.comite, '') || ',') LIKE ('%,' || ? || ',%') ORDER BY vinculos, k.nome`).bind(comite, comite).all();
     return json(r.results.map(k => ({
       email: k.email, nome: k.nome, entidade: k.entidade, telefone: admin ? k.telefone : '', criado_em: k.criado_em, vinculado: k.vinculos > 0,
       cpf: admin ? cpfFormatado(k.cpf) : cpfParcial(k.cpf), nascimento: admin ? k.nascimento : ''
     })));
+  }
+
+  // a mesa retira o comitê do cadastro de quem o marcou sem ter cadeira (titular ou suplente) nele; a pessoa segue como convidada
+  if (m === 'POST' && tipo === 'nao-membro') {
+    const b = await corpo(request), email = texto(b.email, 200).toLowerCase(), comite = texto(b.comite, 20);
+    if (!COMITES.includes(comite) || !podeVincular(comite)) return erro('Apenas o presidente, o secretário do comitê ou o administrador fazem esta alteração.', 403);
+    const k = await env.DB.prepare('SELECT nome, comite FROM cadastros WHERE email = ?').bind(email).first();
+    if (!k) return erro('Cadastro não encontrado.', 404);
+    const lig = await env.DB.prepare('SELECT r.nome FROM representantes r JOIN cadeiras c ON c.id = r.cadeira_id WHERE lower(r.email) = ? AND c.comite = ?').bind(email, comite).first();
+    if (lig) return erro(`${k.nome} está ligado(a) a uma cadeira deste comitê. Retire-o(a) da cadeira na composição antes.`);
+    const resto = String(k.comite || '').split(',').filter(x => x && x !== comite).join(',');
+    await env.DB.prepare('UPDATE cadastros SET comite = ? WHERE email = ?').bind(resto, email).run();
+    await registrar(env, u, 'retirou comitê do cadastro (não é membro)', 'membros', comite, k.nome);
+    return json({ ok: true });
   }
 
   // liga um cadastro a uma cadeira: a um representante que já está na lista, ou como nova pessoa na cadeira

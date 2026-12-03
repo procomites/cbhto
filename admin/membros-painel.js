@@ -42,11 +42,18 @@
     if (!CADASTROS.length) { el.innerHTML = ''; return; }
     const tab = l => `<table class="responsiva"><thead><tr><th>Nome</th><th>Entidade</th><th>E-mail</th><th>CPF</th>${admin() ? '<th>Nascimento</th>' : ''}<th></th></tr></thead><tbody>
       ${l.map(k => `<tr data-email="${esc(k.email)}"><td><b>${esc(k.nome)}</b><div class="meta">Cadastro em ${new Date(k.criado_em).toLocaleDateString('pt-BR')}</div></td><td>${esc(k.entidade)}</td><td>${esc(k.email)}</td><td>${esc(k.cpf)}</td>${admin() ? `<td>${esc((k.nascimento || '').split('-').reverse().join('/'))}</td>` : ''}
-        <td class="acoes">${k.vinculado ? '<span class="selo publicado">Vinculado</span>' : '<button class="btn peq verde" data-a="vincular">Vincular à cadeira</button>'}</td></tr>`).join('')}</tbody></table>`;
+        <td class="acoes">${k.vinculado ? '<span class="selo publicado">Vinculado</span>' : '<button class="btn peq verde" data-a="vincular">Vincular à cadeira</button><button class="btn peq linha perigo" data-a="nao-membro" title="Retira este comitê do cadastro da pessoa: ela continua podendo participar como convidada, sem voto">Não é membro</button>'}</td></tr>`).join('')}</tbody></table>`;
     el.innerHTML = (pend.length ? `<h2 class="sec">Cadastros aguardando vinculação <span class="leve">(${pend.length})</span></h2>
       <p class="sub" style="margin-top:-4px">Pessoas que entraram na Sala de Reuniões e indicaram este comitê, mas cujo e-mail ainda não está ligado a nenhuma cadeira. Ligue cada uma à cadeira correspondente.</p><div class="cartao">${tab(pend)}</div>` : '') +
       (feitos.length ? `<details class="cartao" style="padding:10px 14px;margin-bottom:14px"><summary><b>Cadastros já vinculados (${feitos.length})</b></summary>${tab(feitos)}</details>` : '');
     el.querySelectorAll('button[data-a=vincular]').forEach(b => b.onclick = () => formVincular(CADASTROS.find(k => k.email === b.closest('tr').dataset.email)));
+    // quem marcou este comitê sem ter cadeira de titular ou suplente: a mesa retira o comitê do cadastro
+    el.querySelectorAll('button[data-a=nao-membro]').forEach(b => b.onclick = async () => {
+      const k = CADASTROS.find(x => x.email === b.closest('tr').dataset.email), sig = (P().porId[COMITE] || {}).sigla || COMITE.toUpperCase();
+      if (!confirm(`${k.nome} não tem cadeira de titular ou suplente no ${sig}?\n\nO ${sig} será retirado do cadastro dessa pessoa. Ela continua podendo registrar presença nas reuniões como convidada, sem voto.`)) return;
+      try { await P().api('membros/nao-membro', { method: 'POST', body: { email: k.email, comite: COMITE } }); P().aviso(`${k.nome} retirado(a) dos cadastros do ${sig}.`); carregar(); }
+      catch (e) { P().aviso(e.message, true); }
+    });
   }
 
   function formVincular(k) {
