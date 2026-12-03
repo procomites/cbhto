@@ -165,9 +165,12 @@
       <p class="meta" style="margin-top:-6px">${esc(c.instituicao)}</p>
       <div class="campo"><label for="mr-nome">Nome completo</label><input type="text" id="mr-nome" maxlength="120" value="${esc(r.nome || '')}"></div>
       <div class="campo"><label for="mr-funcao">Cargo ou função</label><input type="text" id="mr-funcao" maxlength="80" value="${esc(r.funcao || '')}" placeholder="Ex.: Secretário de Meio Ambiente"><div class="ajuda">Opcional. Aparece entre parênteses no site.</div></div>
-      <div class="campo"><label for="mr-email">E-mail (conta Google)</label><input type="email" id="mr-email" maxlength="200" value="${esc(r.email || '')}"><div class="ajuda">Opcional. Não aparece no site; serve para ligar a pessoa à cadeira quando ela entrar na Sala de Reuniões.</div></div>`,
+      <div class="campo"><label for="mr-email">E-mail (conta Google)</label><input type="email" id="mr-email" maxlength="200" value="${esc(r.email || '')}"><div class="ajuda">Opcional. Não aparece no site; serve para ligar a pessoa à cadeira quando ela entrar na Sala de Reuniões.</div></div>
+      <div class="campo"><label for="mr-cpf">CPF</label><input type="text" id="mr-cpf" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="${r.cpf ? 'Já informado: ' + esc(r.cpf) : '000.000.000-00'}">
+        <div class="ajuda">Opcional. Aparece só de forma parcial (***.982.247-**) na lista de presença das reuniões; o número completo não é mostrado em nenhuma tela.${r.cpf ? ' Deixe em branco para manter o atual.' : ''}</div>
+        ${r.cpf ? '<label class="ajuda" style="display:flex;gap:6px;align-items:center;margin-top:4px"><input type="checkbox" id="mr-cpf-rem"> Remover o CPF</label>' : ''}</div>`,
       async () => {
-        const b = { cadeira_id: c.id, nome: $('#mr-nome').value.trim(), funcao: $('#mr-funcao').value.trim(), email: $('#mr-email').value.trim() };
+        const b = { cadeira_id: c.id, nome: $('#mr-nome').value.trim(), funcao: $('#mr-funcao').value.trim(), email: $('#mr-email').value.trim(), cpf: $('#mr-cpf').value.trim(), removerCpf: !!($('#mr-cpf-rem') && $('#mr-cpf-rem').checked) };
         try { novo ? await api('membros/representante', { method: 'POST', body: b }) : await api('membros/representante/' + r.id, { method: 'PUT', body: b }); fecharModal(); aviso('Representante salvo.'); carregar(); }
         catch (e) { aviso(e.message, true); }
       });

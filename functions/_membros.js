@@ -2,7 +2,7 @@
 // Edição: administrador (qualquer comitê) e presidente (só o próprio). Secretário consulta.
 // As alterações vão direto para o site (página do comitê, aba Membros).
 import { json, erro, texto, agora, novoId, registrar, COMITES } from './_lib.js';
-import { cpfParcial, cpfFormatado } from './_sala.js';
+import { cpfParcial, cpfFormatado, cpfValido } from './_sala.js';
 
 const VAGAS = ['Titular', 'Suplente'];
 const SEGMENTOS = ['Poder Público', 'Sociedade Civil', 'Usuários de Água'];
@@ -38,7 +38,8 @@ async function listar(env, comite) {
       LEFT JOIN cadastros k ON k.email = lower(r.email) AND r.email <> '' WHERE c.comite = ? ORDER BY r.ordem, r.criado_em`).bind(comite)
   ]);
   const porCad = {};
-  for (const x of r.results) (porCad[x.cadeira_id] = porCad[x.cadeira_id] || []).push(x);
+  // o CPF completo nunca sai do servidor: o painel recebe só a forma parcial
+  for (const x of r.results) (porCad[x.cadeira_id] = porCad[x.cadeira_id] || []).push(Object.assign(x, { cpf: cpfParcial(x.cpf || '') }));
   return c.results.map(x => ({ ...x, representantes: porCad[x.id] || [] }));
 }
 
@@ -189,14 +190,18 @@ export async function rotaMembros(id, m, request, env, u) {
     const nome = texto(b.nome, 120); if (nome.length < 3) return erro('Informe o nome completo do representante.');
     const funcao = texto(b.funcao, 80), email = texto(b.email, 200).toLowerCase();
     if (!emailOk(email)) return erro('E-mail inválido.');
+    // CPF opcional (vai para a lista de presença, sempre parcial): vazio mantém o atual; "remover" apaga
+    const cpfIn = String(b.cpf || '').replace(/\D/g, '');
+    if (cpfIn && !cpfValido(cpfIn)) return erro('CPF inválido. Confira os números.');
+    const cpf = b.removerCpf ? '' : cpfIn || (atual && atual.cpf) || '';
     if (m === 'POST' && !rid) {
-      await env.DB.prepare('INSERT INTO representantes (id, cadeira_id, nome, funcao, email, ordem, autor, criado_em) VALUES (?,?,?,?,?,?,?,?)')
-        .bind(novoId('rp'), cad.id, nome, funcao, email, 99, u.email, agora()).run();
+      await env.DB.prepare('INSERT INTO representantes (id, cadeira_id, nome, funcao, email, cpf, ordem, autor, criado_em) VALUES (?,?,?,?,?,?,?,?,?)')
+        .bind(novoId('rp'), cad.id, nome, funcao, email, cpf, 99, u.email, agora()).run();
       await registrar(env, u, 'incluiu representante', 'membros', cad.comite, `${nome} (${rotulo})`);
       return json({ ok: true });
     }
     if (m === 'PUT' && rid) {
-      await env.DB.prepare('UPDATE representantes SET nome=?, funcao=?, email=?, autor=? WHERE id=?').bind(nome, funcao, email, u.email, rid).run();
+      await env.DB.prepare('UPDATE representantes SET nome=?, funcao=?, email=?, cpf=?, autor=? WHERE id=?').bind(nome, funcao, email, cpf, u.email, rid).run();
       await registrar(env, u, 'alterou representante', 'membros', cad.comite, `${nome} (${rotulo})`);
       return json({ ok: true });
     }

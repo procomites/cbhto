@@ -15,23 +15,40 @@ async function corpo(request) { try { return await request.json(); } catch { ret
 const ataDa = (env, rid) => env.DB.prepare('SELECT * FROM atas WHERE reuniao_id = ?').bind(rid).first();
 const papelDe = p => p.numero ? `${p.papel} · cadeira ${p.numero}` : 'Convidado(a)';
 
+// CPF de cada presente: o do cadastro na Sala (conta Google) ou, se não houver, o informado na aba Membros
+async function cpfsDe(env, chaves) {
+  const emails = chaves.filter(k => k.includes('@')), reps = chaves.filter(k => k.startsWith('rep:')).map(k => k.slice(4)), out = {};
+  const q = async (sql, l) => {   // em partes de 90 (limite de parâmetros do D1)
+    const r = [];
+    for (let i = 0; i < l.length; i += 90) { const p = l.slice(i, i + 90); r.push(...(await env.DB.prepare(sql.replace('?L', p.map(() => '?').join(','))).bind(...p).all()).results); }
+    return r;
+  };
+  for (const x of await q("SELECT id, lower(email) email, cpf FROM representantes WHERE cpf <> '' AND (id IN (?L))", reps)) out['rep:' + x.id] = x.cpf;
+  for (const x of await q("SELECT lower(email) email, cpf FROM representantes WHERE cpf <> '' AND lower(email) IN (?L)", emails)) out[x.email] = x.cpf;
+  for (const x of await q("SELECT email, cpf FROM cadastros WHERE cpf <> '' AND email IN (?L)", emails)) out[x.email] = x.cpf;
+  return out;
+}
+
 // O registro de presença na reunião (pelo participante com a conta Google ou pela mesa) já é a assinatura da lista:
 // cada presente recebe o seu código A-, com a data e a hora da presença. Quem teve a presença retirada perde a assinatura.
 async function assinarPresentes(env, a, s) {
   if (!a || a.status === 'fechada') return;
-  const ja = {}; for (const x of (await env.DB.prepare('SELECT chave FROM assinaturas WHERE ata_id = ?').bind(a.id).all()).results) ja[x.chave] = 1;
+  const ja = {}; for (const x of (await env.DB.prepare('SELECT chave, cpf FROM assinaturas WHERE ata_id = ?').bind(a.id).all()).results) ja[x.chave] = x;
   const presentes = {}; for (const p of s.presentes) presentes[p.chave] = 1;
+  const cpfs = await cpfsDe(env, s.presentes.map(p => p.chave)), cpfDe = p => cpfParcial(cpfs[p.chave] || '');
   const novos = s.presentes.filter(p => !ja[p.chave]), sair = Object.keys(ja).filter(k => !presentes[k]);
-  if (!novos.length && !sair.length) return;
+  const mudou = s.presentes.filter(p => ja[p.chave] && (ja[p.chave].cpf || '') !== cpfDe(p));   // CPF informado depois na aba Membros
+  if (!novos.length && !sair.length && !mudou.length) return;
   const emails = novos.filter(p => p.chave.includes('@')).map(p => p.chave);
   const cad = {};
-  if (emails.length) for (const k of (await env.DB.prepare(`SELECT email, nome, entidade, cpf FROM cadastros WHERE email IN (${emails.map(() => '?').join(',')})`).bind(...emails).all()).results) cad[k.email] = k;
+  if (emails.length) for (const k of (await env.DB.prepare(`SELECT email, nome, entidade FROM cadastros WHERE email IN (${emails.map(() => '?').join(',')})`).bind(...emails).all()).results) cad[k.email] = k;
   const ops = novos.map(p => {
     const k = cad[p.chave] || {};
     return env.DB.prepare('INSERT OR IGNORE INTO assinaturas (ata_id, chave, email, nome, entidade, papel, cpf, codigo, quando) VALUES (?,?,?,?,?,?,?,?,?)')
       .bind(a.id, p.chave, p.chave.includes('@') ? p.chave : null, k.nome || p.nome, k.entidade || p.entidade || p.instituicao || '', papelDe(p) + (p.instituicao ? ' · ' + p.instituicao : ''),
-        k.cpf ? cpfParcial(k.cpf) : '', codigoVerificacao('A'), p.checkin_em || agora());
+        cpfDe(p), codigoVerificacao('A'), p.checkin_em || agora());
   });
+  for (const p of mudou) ops.push(env.DB.prepare('UPDATE assinaturas SET cpf = ? WHERE ata_id = ? AND chave = ?').bind(cpfDe(p), a.id, p.chave));
   for (const k of sair) ops.push(env.DB.prepare('DELETE FROM assinaturas WHERE ata_id = ? AND chave = ?').bind(a.id, k));
   await env.DB.batch(ops);
 }
@@ -58,12 +75,13 @@ export async function montarDocumento(env, r, ata) {
     env.DB.prepare('SELECT chave, codigo, quando FROM assinaturas WHERE ata_id = ?').bind(ata ? ata.id : '')
   ]);
   const cad = {}; for (const k of cads.results) cad[k.email] = k;
+  const cpfs = await cpfsDe(env, s.presentes.map(p => p.chave));
   const assin = {}; for (const a of ass.results) assin[a.chave] = a;
   const ordem = p => (p.numero ? 0 : 1);
   const participantes = s.presentes.slice().sort((a, b) => ordem(a) - ordem(b) || (a.numero || 0) - (b.numero || 0) || a.nome.localeCompare(b.nome)).map(p => {
     const k = cad[p.chave], a = assin[p.chave];
     return { nome: p.nome, entidade: (k && k.entidade) || p.entidade || p.instituicao || '', participacao: papelDe(p), instituicao: p.instituicao || '', segmento: p.segmento || '',
-      cpf: k ? cpfParcial(k.cpf) : '', vota: !!p.vota, presenca_em: p.checkin_em,
+      cpf: cpfParcial(cpfs[p.chave] || ''), vota: !!p.vota, presenca_em: p.checkin_em,
       assinatura: a ? { codigo: a.codigo, quando: a.quando } : null };
   });
   // voto secreto no documento: só o resultado (quem votou e como fica só no painel da mesa e dos administradores)
