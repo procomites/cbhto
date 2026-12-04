@@ -13,6 +13,9 @@ export function json(dados, status = 200, extra = {}) {
 }
 export const erro = (msg, status = 400) => json({ erro: msg }, status);
 
+// cópia pronta de /api/conteudo guardada no KV (apagada a cada alteração no painel)
+export const CHAVE_CACHE = 'cache:conteudo';
+
 // ---------- banco ----------
 let pronto = false;
 export async function preparar(env) {

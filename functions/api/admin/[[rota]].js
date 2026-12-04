@@ -1,6 +1,6 @@
 // /api/admin/... – painel de publicação (exige login pelo Cloudflare Access).
 // Perfis: admin (tudo) · presidente e secretario (notícias e documentos do próprio comitê, com aprovação do admin).
-import { json, erro, preparar, usuarioAtual, limparHTML, registrar, texto, urlArquivo, agora, novoId, origemValida, COMITES, PERFIS, NOME_PERFIL } from '../../_lib.js';
+import { json, erro, preparar, usuarioAtual, limparHTML, registrar, texto, urlArquivo, agora, novoId, origemValida, CHAVE_CACHE, COMITES, PERFIS, NOME_PERFIL } from '../../_lib.js';
 import { rotaAparencia, rotaSugestoes } from '../../_aparencia.js';
 import { rotaPaginas } from '../../_paginas.js';
 import { rotaAgenda } from '../../_agenda.js';
@@ -12,7 +12,17 @@ const CATS_GERAIS = ['Atas', 'Resoluções e deliberações', 'Legislação', 'C
 const TIPOS_UPLOAD = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', odt: 'application/vnd.oasis.opendocument.text', ods: 'application/vnd.oasis.opendocument.spreadsheet', csv: 'text/csv', mp4: 'video/mp4', webm: 'video/webm' };
 const LIMITE_MB = 25;
 
-export async function onRequest({ request, env, params }) {
+export async function onRequest(ctx) {
+  const r = await tratar(ctx);
+  // qualquer alteração bem-sucedida no painel renova a cópia usada pelo site público
+  if (ctx.request.method !== 'GET' && r.status < 400 && ctx.env.ARQUIVOS) {
+    const p = ctx.env.ARQUIVOS.delete(CHAVE_CACHE).catch(() => { });
+    if (ctx.waitUntil) ctx.waitUntil(p); else await p;
+  }
+  return r;
+}
+
+async function tratar({ request, env, params }) {
   try {
     if (!origemValida(request)) return erro('Requisição recusada.', 403);
     await preparar(env);

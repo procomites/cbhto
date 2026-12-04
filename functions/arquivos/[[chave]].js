@@ -4,7 +4,7 @@ const SEGUROS = /^(application\/pdf|image\/(jpeg|png|webp|gif)|video\/(mp4|webm)
 
 export async function onRequestGet({ request, env, params }) {
   const chave = (params.chave || []).join('/');
-  if (!chave || !env.ARQUIVOS) return new Response('Arquivo não encontrado', { status: 404 });
+  if (!chave || chave.startsWith('cache:') || !env.ARQUIVOS) return new Response('Arquivo não encontrado', { status: 404 });
   const ehVideo = /\.(mp4|webm)$/i.test(chave);
   const { value, metadata } = await env.ARQUIVOS.getWithMetadata(chave, { type: ehVideo ? 'arrayBuffer' : 'stream', cacheTtl: 86400 });
   if (!value) return new Response('Arquivo não encontrado', { status: 404 });
