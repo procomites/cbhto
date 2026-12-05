@@ -377,7 +377,8 @@ const publica = r => ({ id: r.id, apelido: r.apelido || r.id, comite: r.comite, 
 
 export async function reunioesDoParticipante(env, email, cadastro) {
   const v = await vinculosDo(env, email);
-  const comites = [...new Set(v.map(x => x.comite).concat(String((cadastro && cadastro.comite) || '').split(',').filter(Boolean)))];   // pode ser membro de vários comitês if (comites.length) comites.push('cbhto');   // reuniões conjuntas do CBHTO
+  const comites = [...new Set(v.map(x => x.comite).concat(String((cadastro && cadastro.comite) || '').split(',').filter(Boolean)))];   // pode ser membro de vários comitês
+  if (comites.length) comites.push('cbhto');   // reuniões conjuntas do CBHTO
   const ph = comites.map(() => '?').join(',') || "''";
   const r = await env.DB.prepare(`SELECT r.*, p.resposta, p.checkin_em FROM reunioes r LEFT JOIN presencas p ON p.reuniao_id = r.id AND p.chave = ?
     WHERE (r.comite IN (${ph}) OR p.chave IS NOT NULL) AND r.status IN ('agendada','aberta') AND (r.data >= ? OR r.status = 'aberta')
