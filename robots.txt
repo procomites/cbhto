@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /arquivos/atas/
+Disallow: /sala-teste
+Disallow: /membros-imprimir
+
+Sitemap: https://cbhto.pages.dev/sitemap.xml
