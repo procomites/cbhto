@@ -34,7 +34,7 @@
       <div class="resumo"><span><b>${ocup.length}</b> membros</span><span><b>${n('Poder Público')}</b> poder público</span><span><b>${n('Sociedade Civil')}</b> sociedade civil</span><span><b>${n('Usuários de Água')}</b> usuários de água</span><span><b>${linhas.length - ocup.length}</b> vagas em aberto</span></div>
       ${dir ? `<div class="dir">${dir}</div>` : ''}
       ${tabelas || '<p>Composição ainda não cadastrada.</p>'}
-      <div class="rodape">${K.atualizado ? `Composição atualizada pelo comitê em ${dataBR(K.atualizado)}.` : 'Composição informada pela SEMARH/Procomitês.'} Fonte: cbhto.pages.dev – Comitês de Bacias Hidrográficas do Tocantins.</div>
+      <div class="rodape">${K.atualizado ? `Composição atualizada pelo comitê em ${dataBR(K.atualizado)}.` : 'Composição informada pela SEMARH/Procomitês.'} Fonte: cbhto.org – Comitês de Bacias Hidrográficas do Tocantins.</div>
     </section>`;
   }
 
