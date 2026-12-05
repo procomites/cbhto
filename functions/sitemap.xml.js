@@ -42,3 +42,9 @@ export async function onRequestGet({ request, env }) {
     headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600', 'x-robots-tag': 'noindex' }
   });
 }
+
+// alguns verificadores perguntam primeiro só os cabeçalhos (HEAD); sem isto, recebiam a página inicial em HTML
+export async function onRequestHead(ctx) {
+  const r = await onRequestGet(ctx);
+  return new Response(null, { status: r.status, headers: r.headers });
+}
