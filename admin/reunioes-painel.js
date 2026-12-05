@@ -51,9 +51,26 @@
     } catch (e) { $('#rn-lista').innerHTML = `<div class="cartao"><div class="vazio">${esc(e.message)}</div></div>`; }
   }
 
+  // convite no formato de convocação formal (o *texto* sai em negrito no WhatsApp)
+  const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const horaBR = h => { const m = /^(\d{2}):(\d{2})$/.exec(h || ''); return m ? `${+m[1]}h${m[2] === '00' ? '' : m[2]}` : ''; };
   function convite(r) {
     const s = siglaDe(r.comite);
-    return `${s} – ${r.titulo}\n${fmt(r.data)}${r.hora ? ' às ' + r.hora : ''}${r.local ? ' – ' + r.local : ''}\n\nConfirme a sua presença na Sala de Reuniões:\n${location.origin}/sala?r=${r.apelido || r.id}`;
+    const nome = r.comite === 'cbhto' ? 'Comitês de Bacias Hidrográficas do Tocantins – reunião conjunta' : ((P().porId[r.comite] || {}).nome || s);
+    const dia = r.data ? DIAS[new Date(r.data + 'T12:00:00').getDay()] : '';
+    const tipo = r.tipo === 'Câmara técnica' ? 'Reunião de câmara técnica' : r.tipo && r.tipo !== 'Outra' ? `Reunião ${r.tipo}` : '';
+    const linhas = [
+      `*CONVOCAÇÃO – ${s}*`, nome, '',
+      `*${r.titulo}*`,
+      tipo ? `Tipo: ${tipo}${r.convocacao === '2' ? ' (segunda convocação)' : ''}` : null,
+      r.data ? `Data: ${fmt(r.data)} (${dia})` : null,
+      r.hora ? `Horário: ${horaBR(r.hora)}` : null,
+      r.local ? `Local: ${r.local}` : null,
+      r.link ? `Reunião on-line: ${r.link}` : null,
+      '', 'Confirme a sua presença na Sala de Reuniões:',
+      `https://cbhto.org/sala?r=${r.apelido || r.id}`
+    ];
+    return linhas.filter(x => x !== null).join('\n');
   }
   async function acao(a, r) {
     const { api, aviso } = P();

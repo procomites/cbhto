@@ -8,6 +8,7 @@
 (function () {
   'use strict';
   const AZUL = [2, 57, 113];
+  const SITE = 'https://cbhto.org';   // endereço oficial impresso no PDF e no QR Code
   const TZ = { timeZone: 'America/Araguaina' };
   const dataBR = d => d ? d.split('-').reverse().join('/') : '';
   const hora = iso => iso ? new Date(iso).toLocaleTimeString('pt-BR', Object.assign({ hour: '2-digit', minute: '2-digit' }, TZ)) : '';
@@ -108,7 +109,8 @@
     // bloco de validação (documento oficial)
     if (oficial && dados.codigo) {
       if (y > 238) { doc.addPage(); y = 18; }
-      const url = `${location.origin}/validar?c=${encodeURIComponent(dados.codigo)}`;
+      // endereço completo (com https://): sem ele, leitores de PDF como o do Edge tratam "cbhto.org/validar" como arquivo do computador
+      const url = `${SITE}/validar?c=${encodeURIComponent(dados.codigo)}`;
       const q = qrcode(0, 'M'); q.addData(url); q.make();
       doc.setDrawColor(...AZUL); doc.setLineWidth(0.4); doc.roundedRect(M, y, L - 2 * M, 36, 2, 2);
       doc.addImage(q.createDataURL(6, 2), 'GIF', M + 3, y + 3, 30, 30);
@@ -117,14 +119,17 @@
       doc.setFont('helvetica', 'normal'); doc.setFontSize(8.4); doc.setTextColor(40);
       doc.text(`Código do documento: ${dados.codigo}`, M + 38, y + 14);
       doc.text(`Lista encerrada em ${dataHora(dados.gerado_em)}.`, M + 38, y + 19);
-      doc.text(doc.splitTextToSize(`Confira a autenticidade em ${location.host}/validar (código, QR Code ou o próprio arquivo PDF). Assinatura eletrônica simples (Lei nº 14.063/2020): cada código corresponde ao registro de presença do participante na reunião, com data e hora.`, L - 2 * M - 42), M + 38, y + 24);
+      doc.text(doc.splitTextToSize(`Confira a autenticidade em ${SITE}/validar (código, QR Code ou o próprio arquivo PDF). Assinatura eletrônica simples (Lei nº 14.063/2020): cada código corresponde ao registro de presença do participante na reunião, com data e hora.`, L - 2 * M - 42), M + 38, y + 24);
+      doc.link(M, y, L - 2 * M, 36, { url });   // o quadro inteiro (QR Code e texto) abre a validação deste documento
     }
 
     // rodapé em todas as páginas
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) {
       doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(7.4); doc.setTextColor(110);
-      doc.text(oficial && dados.codigo ? `Documento ${dados.codigo} · verifique em ${location.host}/validar` : 'Prévia gerada pelo painel – sem validade como lista oficial', M, 289);
+      if (oficial && dados.codigo) {
+        doc.textWithLink(`Documento ${dados.codigo} · verifique em ${SITE}/validar`, M, 289, { url: `${SITE}/validar?c=${encodeURIComponent(dados.codigo)}` });
+      } else doc.text('Prévia gerada pelo painel – sem validade como lista oficial', M, 289);
       doc.text(`Página ${i} de ${n}`, L - M, 289, { align: 'right' });
     }
     return doc.output('blob');
