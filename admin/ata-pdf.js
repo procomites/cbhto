@@ -2,7 +2,7 @@
    PDF da lista de presença e assinaturas (modelo das atas dos comitês):
    cabeçalho com o logotipo do comitê, tabela de participantes (CPF parcial, sem e-mail),
    instalação da reunião, votações nominais e, no documento oficial, código + QR Code
-   para conferência em cbhto.pages.dev/validar. A prévia sai marcada "sem validade".
+   para conferência em cbhto.org/validar. A prévia sai marcada "sem validade".
    Bibliotecas locais: jsPDF 2.5.2 e jspdf-autotable 3.8.4 (MIT), qrcode-generator (MIT).
    ========================================================================== */
 (function () {
