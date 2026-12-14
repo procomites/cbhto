@@ -142,7 +142,14 @@
     const figs = [...g.children].filter(x => x.tagName === 'FIGURE' || x.tagName === 'IMG');
     if (!figs.length) return;
     const t = document.createElement('div'); t.className = 'trilho';
-    figs.forEach(f => { if (f.tagName === 'IMG') { const fg = document.createElement('figure'); fg.appendChild(f); f = fg; } t.appendChild(f); });
+    // fundo desfocado com a própria foto, para a sobra do quadro não ficar vazia; só carrega quando o slide está por perto
+    const fundo = f => { const im = f.querySelector('img'), s = im && im.getAttribute('src'); if (s && !f.style.getPropertyValue('--fundo')) f.style.setProperty('--fundo', `url("${s.replace(/["\\\n]/g, '')}")`); };
+    const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { fundo(e.target); io.unobserve(e.target); } }), { root: t, rootMargin: '0px 100%' }) : null;
+    figs.forEach(f => {
+      if (f.tagName === 'IMG') { const fg = document.createElement('figure'); fg.appendChild(f); f = fg; }
+      t.appendChild(f);
+      if (io) io.observe(f); else fundo(f);
+    });
     g.innerHTML = ''; g.appendChild(t);
     g.setAttribute('role', 'region'); g.setAttribute('aria-roledescription', 'carrossel'); g.setAttribute('aria-label', 'Fotos');
     if (figs.length < 2) return;
