@@ -29,3 +29,5 @@
   X-Robots-Tag: noindex
 /functions/*
   X-Robots-Tag: noindex
+/ferramentas/*
+  X-Robots-Tag: noindex

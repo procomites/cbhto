@@ -1,0 +1,14 @@
+{
+  "name": "cbhto-indicadores",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Coleta, validação e exportação dos indicadores municipais (IDSC-BR, IDHM, IBGE e SICONFI) publicados em cbhto.org/indicadores",
+  "scripts": {
+    "atualizar": "node atualizar.js",
+    "sync": "node fetcher.js",
+    "exportar": "node exportar-estatico.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
