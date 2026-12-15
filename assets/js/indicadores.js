@@ -231,8 +231,10 @@
   }
 
   /* ---------- mapa ---------- */
-  function renderMap() {
-    const box = $('#ind-mapa');
+  // Desenha o mapa em qualquer vista. cfg: box, legenda, resumo (opcional), modo,
+  // sel (comitê destacado), prefixo (ids únicos dos padrões SVG) e aoEscolherComite.
+  function desenharMapa(cfg) {
+    const { box, legenda, resumo, modo, sel, prefixo, aoEscolherComite } = cfg;
     const fc = state.mapa;
     if (!fc || !fc.features || !fc.features.length) {
       box.textContent = 'Malha geográfica não disponível.';
@@ -263,12 +265,11 @@
 
     const corCbh = new Map(state.comites.map(c => [c.id, c.cor]));
     const siglaCbh = new Map(state.comites.map(c => [c.id, c.sigla]));
-    const sel = state.mapaComite;
 
     // Município de mais de um comitê: listras diagonais com a cor de cada comitê
     const padroes = new Map();
     const listras = ids => {
-      const chave = 'ind-listra-' + ids.join('-');
+      const chave = `${prefixo}-listra-${ids.join('-')}`;
       if (!padroes.has(chave)) {
         const faixa = 5;
         const rects = ids.map((id, i) => `<rect x="${i * faixa}" y="0" width="${faixa}" height="${faixa * ids.length}" fill="${corCbh.get(id) || '#64748b'}"/>`).join('');
@@ -282,18 +283,18 @@
         const p = f.properties;
         const ids = (p.comites || []).filter(id => corCbh.has(id));
         let fill = SEM_DADO_COR;
-        if (state.mapMode === 'cbh') {
+        if (modo === 'cbh') {
           if (!ids.length) fill = SEM_COMITE_COR;
           else if (sel && ids.includes(sel)) fill = corCbh.get(sel);
           else fill = ids.length > 1 ? listras(ids) : corCbh.get(ids[0]);
-        } else if (state.mapMode === 'idsc') fill = nivelCor(p.idsc);
-        else if (state.mapMode === 'idhm') fill = idhmCor(p.idhm);
-        else if (state.mapMode === 'pib') fill = pibCor(p.pib_per_capita);
+        } else if (modo === 'idsc') fill = nivelCor(p.idsc);
+        else if (modo === 'idhm') fill = idhmCor(p.idhm);
+        else if (modo === 'pib') fill = pibCor(p.pib_per_capita);
         const naBacia = sel && ids.includes(sel);
         const classe = 'ind-mapa-mun' + (sel ? (naBacia ? ' ind-mapa-destaque' : ' ind-mapa-apagado') : '');
         return { naBacia, html: `<path class="${classe}" data-ibge="${esc(p.ibge)}" fill="${fill}" role="button" tabindex="0" aria-label="${esc(p.nome)}: IDSC ${esc(nf(p.idsc))}" d="${geomD(f.geometry)}"></path>` };
       })
-      // os municípios da bacia selecionada vão por último, para o contorno ficar por cima
+      // os municípios da bacia destacada vão por último, para o contorno ficar por cima
       .sort((a, b) => a.naBacia - b.naBacia)
       .map(c => c.html)
       .join('');
@@ -301,7 +302,7 @@
     box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Mapa dos municípios do Tocantins. Selecione um município para ver seus indicadores.">${defs}${caminhos}</svg>`;
 
     const props = new Map(fc.features.map(f => [f.properties.ibge, f.properties]));
-    $$('#ind-mapa .ind-mapa-mun').forEach(el => {
+    box.querySelectorAll('.ind-mapa-mun').forEach(el => {
       const p = props.get(el.dataset.ibge);
       el.addEventListener('mousemove', ev => {
         const cbhs = (p.comites || []).map(id => siglaCbh.get(id) || id).join(', ') || 'Sem comitê instalado';
@@ -317,21 +318,20 @@
 
     const item = (cor, nome) => `<span class="ind-legenda-item"><i style="background:${cor}"></i>${esc(nome)}</span>`;
     let leg;
-    if (state.mapMode === 'cbh') {
+    if (modo === 'cbh') {
       leg = state.comites
         .map(c => `<button type="button" class="ind-legenda-item ind-legenda-btn${sel === c.id ? ' ind-legenda-ativo' : ''}" data-comite="${esc(c.id)}" aria-pressed="${sel === c.id}" title="Destacar no mapa os municípios do ${esc(c.sigla)}"><i style="background:${c.cor}"></i>${esc(c.sigla)}</button>`)
         .join('') +
         `<span class="ind-legenda-item"><i class="ind-legenda-listra"></i>Mais de um comitê</span>` +
         item(SEM_COMITE_COR, 'Sem comitê');
     } else {
-      leg = (state.mapMode === 'idsc' ? NIVEIS : state.mapMode === 'idhm' ? NIVEIS_IDHM : NIVEIS_PIB).map(n => item(n.cor, n.nome)).join('') + item(SEM_DADO_COR, 'Sem dado');
+      leg = (modo === 'idsc' ? NIVEIS : modo === 'idhm' ? NIVEIS_IDHM : NIVEIS_PIB).map(n => item(n.cor, n.nome)).join('') + item(SEM_DADO_COR, 'Sem dado');
     }
-    $('#ind-mapa-legenda').innerHTML = leg;
-    $$('#ind-mapa-legenda .ind-legenda-btn').forEach(b =>
-      b.addEventListener('click', () => selecionarBaciaNoMapa(state.mapaComite === b.dataset.comite ? null : b.dataset.comite)));
+    legenda.innerHTML = leg;
+    legenda.querySelectorAll('.ind-legenda-btn').forEach(b => b.addEventListener('click', () => aoEscolherComite(b.dataset.comite)));
 
+    if (!resumo) return;
     // Resumo da bacia destacada, com atalho para os indicadores do comitê
-    const resumo = $('#ind-mapa-selecao');
     const c = sel && state.comites.find(x => x.id === sel);
     if (!c) {
       resumo.hidden = true;
@@ -348,11 +348,42 @@
         <button type="button" class="ind-btn ind-btn-pri" data-acao="ver">Ver indicadores do comitê</button>
         <button type="button" class="ind-btn" data-acao="limpar">Mostrar todas as bacias</button>
       </span>`;
-    $('#ind-mapa-selecao [data-acao="ver"]').addEventListener('click', () => {
+    resumo.querySelector('[data-acao="ver"]').addEventListener('click', () => {
       selectComite(sel);
       mudarVista('comite');
     });
-    $('#ind-mapa-selecao [data-acao="limpar"]').addEventListener('click', () => selecionarBaciaNoMapa(null));
+    resumo.querySelector('[data-acao="limpar"]').addEventListener('click', () => selecionarBaciaNoMapa(null));
+  }
+
+  // Mapa da visão geral: a legenda liga e desliga o destaque da bacia
+  function renderMap() {
+    desenharMapa({
+      box: $('#ind-mapa'),
+      legenda: $('#ind-mapa-legenda'),
+      resumo: $('#ind-mapa-selecao'),
+      modo: state.mapMode,
+      sel: state.mapaComite,
+      prefixo: 'ind-geral',
+      aoEscolherComite: id => selecionarBaciaNoMapa(state.mapaComite === id ? null : id)
+    });
+  }
+
+  // Mapa da vista por comitê: sempre com a bacia do comitê escolhido em destaque
+  function renderMapaComite() {
+    const box = $('#ind-comite-mapa');
+    if (!box) return;
+    desenharMapa({
+      box,
+      legenda: $('#ind-comite-mapa-legenda'),
+      modo: 'cbh',
+      sel: state.selectedComiteId,
+      prefixo: 'ind-comite',
+      aoEscolherComite: id => {
+        if (id !== state.selectedComiteId) selectComite(id);
+        const b = $(`#ind-comite-mapa-legenda .ind-legenda-btn[data-comite="${id}"]`);
+        if (b) b.focus();
+      }
+    });
   }
 
   function selecionarBaciaNoMapa(id) {
@@ -390,6 +421,7 @@
     if (!state.comites.some(c => c.id === id)) id = COMITE_PADRAO;
     state.selectedComiteId = id;
     renderComitePills();
+    renderMapaComite();
     if (focarPilula) {
       const b = $(`#ind-comite-pilulas [data-id="${id}"]`);
       if (b) b.focus();

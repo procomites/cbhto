@@ -25,7 +25,9 @@
 .ind .ind-card-sub{font-size:.9375rem;color:var(--cinza);margin:4px 0 0;max-width:70ch}
 .ind .ind-grade-2{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;margin-bottom:0}
 .ind .ind-grade-2>.ind-card{margin-bottom:20px}
-.ind #ind-vista-geral .ind-grade-2{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr)}
+.ind #ind-vista-geral .ind-grade-2,.ind .ind-grade-mapa{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr)}
+.ind .ind-grade-mapa .ind-tabela-alta{max-height:540px}
+.ind .ind-historico-largo svg{max-height:300px}
 .ind .ind-carregando,.ind .ind-pequeno{color:var(--cinza);font-size:.875rem}
 .ind .ind-pequeno{margin-top:2px}
 .ind .ind-erro-texto{color:#b42318;margin:0}
@@ -151,7 +153,7 @@ body.ind-sem-rolagem{overflow:hidden}
 /* ---------- responsivo ---------- */
 @media (max-width:1020px){
   .ind .ind-abas-barra{top:66px}
-  .ind .ind-grade-2,.ind #ind-vista-geral .ind-grade-2,.ind .ind-fontes-grade{grid-template-columns:1fr}
+  .ind .ind-grade-2,.ind #ind-vista-geral .ind-grade-2,.ind .ind-grade-mapa,.ind .ind-fontes-grade{grid-template-columns:1fr}
   .ind .ind-fontes-grade{gap:8px}
 }
 @media (max-width:720px){
