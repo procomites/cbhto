@@ -6,6 +6,7 @@ import { rotaPaginas } from '../../_paginas.js';
 import { rotaAgenda } from '../../_agenda.js';
 import { rotaMembros } from '../../_membros.js';
 import { rotaReunioes } from '../../_reunioes.js';
+import { rotaIndicadores } from '../../_indicadores.js';
 
 const CATS_COMITE = ['Atas de reuniões', 'Resoluções e deliberações', 'Legislação', 'Câmaras técnicas', 'Listas de membros', 'Planos de bacia', 'Estudos e publicações', 'Diversos', 'Outros arquivos'];
 const CATS_GERAIS = ['Atas', 'Resoluções e deliberações', 'Legislação', 'Câmaras técnicas', 'Listas de membros', 'Planos de bacia', 'Publicações'];
@@ -54,6 +55,7 @@ async function tratar({ request, env, params }) {
     if (rec === 'agenda') return await rotaAgenda(id, acao, m, request, env, u);
     if (rec === 'membros') return await rotaMembros(id, m, request, env, u);
     if (rec === 'reunioes') return await rotaReunioes(id, m, request, env, u);
+    if (rec === 'indicadores') return await rotaIndicadores(id, m, request, env, u);
     if (rec === 'sugestoes') return await rotaSugestoes(id, acao, m, request, env, u);
     if (rec === 'upload' && m === 'POST') return await upload(request, env, u);
     if (rec === 'usuarios') { if (!admin) return erro('Apenas o administrador pode gerenciar usuários.', 403); return await usuarios(id, m, request, env, u); }
