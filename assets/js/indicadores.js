@@ -23,6 +23,7 @@
     selectedComiteId: COMITE_PADRAO,
     selectedComiteDetail: null,
     mapMode: 'cbh',
+    mapaComite: null,
     vista: 'geral'
   };
   const cacheComites = new Map();
@@ -262,18 +263,42 @@
 
     const corCbh = new Map(state.comites.map(c => [c.id, c.cor]));
     const siglaCbh = new Map(state.comites.map(c => [c.id, c.sigla]));
+    const sel = state.mapaComite;
+
+    // Município de mais de um comitê: listras diagonais com a cor de cada comitê
+    const padroes = new Map();
+    const listras = ids => {
+      const chave = 'ind-listra-' + ids.join('-');
+      if (!padroes.has(chave)) {
+        const faixa = 5;
+        const rects = ids.map((id, i) => `<rect x="${i * faixa}" y="0" width="${faixa}" height="${faixa * ids.length}" fill="${corCbh.get(id) || '#64748b'}"/>`).join('');
+        padroes.set(chave, `<pattern id="${chave}" patternUnits="userSpaceOnUse" width="${faixa * ids.length}" height="${faixa * ids.length}" patternTransform="rotate(45)">${rects}</pattern>`);
+      }
+      return `url(#${chave})`;
+    };
+
     const caminhos = fc.features
       .map(f => {
         const p = f.properties;
+        const ids = (p.comites || []).filter(id => corCbh.has(id));
         let fill = SEM_DADO_COR;
-        if (state.mapMode === 'cbh') fill = p.comites && p.comites.length ? corCbh.get(p.comites[0]) || '#64748b' : SEM_COMITE_COR;
-        else if (state.mapMode === 'idsc') fill = nivelCor(p.idsc);
+        if (state.mapMode === 'cbh') {
+          if (!ids.length) fill = SEM_COMITE_COR;
+          else if (sel && ids.includes(sel)) fill = corCbh.get(sel);
+          else fill = ids.length > 1 ? listras(ids) : corCbh.get(ids[0]);
+        } else if (state.mapMode === 'idsc') fill = nivelCor(p.idsc);
         else if (state.mapMode === 'idhm') fill = idhmCor(p.idhm);
         else if (state.mapMode === 'pib') fill = pibCor(p.pib_per_capita);
-        return `<path class="ind-mapa-mun" data-ibge="${esc(p.ibge)}" fill="${fill}" role="button" tabindex="0" aria-label="${esc(p.nome)}: IDSC ${esc(nf(p.idsc))}" d="${geomD(f.geometry)}"></path>`;
+        const naBacia = sel && ids.includes(sel);
+        const classe = 'ind-mapa-mun' + (sel ? (naBacia ? ' ind-mapa-destaque' : ' ind-mapa-apagado') : '');
+        return { naBacia, html: `<path class="${classe}" data-ibge="${esc(p.ibge)}" fill="${fill}" role="button" tabindex="0" aria-label="${esc(p.nome)}: IDSC ${esc(nf(p.idsc))}" d="${geomD(f.geometry)}"></path>` };
       })
+      // os municípios da bacia selecionada vão por último, para o contorno ficar por cima
+      .sort((a, b) => a.naBacia - b.naBacia)
+      .map(c => c.html)
       .join('');
-    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Mapa dos municípios do Tocantins. Selecione um município para ver seus indicadores.">${caminhos}</svg>`;
+    const defs = padroes.size ? `<defs>${[...padroes.values()].join('')}</defs>` : '';
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Mapa dos municípios do Tocantins. Selecione um município para ver seus indicadores.">${defs}${caminhos}</svg>`;
 
     const props = new Map(fc.features.map(f => [f.properties.ibge, f.properties]));
     $$('#ind-mapa .ind-mapa-mun').forEach(el => {
@@ -292,9 +317,49 @@
 
     const item = (cor, nome) => `<span class="ind-legenda-item"><i style="background:${cor}"></i>${esc(nome)}</span>`;
     let leg;
-    if (state.mapMode === 'cbh') leg = state.comites.map(c => item(c.cor, c.sigla)).join('') + item(SEM_COMITE_COR, 'Sem comitê');
-    else leg = (state.mapMode === 'idsc' ? NIVEIS : state.mapMode === 'idhm' ? NIVEIS_IDHM : NIVEIS_PIB).map(n => item(n.cor, n.nome)).join('');
-    $('#ind-mapa-legenda').innerHTML = leg + item(SEM_DADO_COR, 'Sem dado').repeat(state.mapMode === 'cbh' ? 0 : 1);
+    if (state.mapMode === 'cbh') {
+      leg = state.comites
+        .map(c => `<button type="button" class="ind-legenda-item ind-legenda-btn${sel === c.id ? ' ind-legenda-ativo' : ''}" data-comite="${esc(c.id)}" aria-pressed="${sel === c.id}" title="Destacar no mapa os municípios do ${esc(c.sigla)}"><i style="background:${c.cor}"></i>${esc(c.sigla)}</button>`)
+        .join('') +
+        `<span class="ind-legenda-item"><i class="ind-legenda-listra"></i>Mais de um comitê</span>` +
+        item(SEM_COMITE_COR, 'Sem comitê');
+    } else {
+      leg = (state.mapMode === 'idsc' ? NIVEIS : state.mapMode === 'idhm' ? NIVEIS_IDHM : NIVEIS_PIB).map(n => item(n.cor, n.nome)).join('') + item(SEM_DADO_COR, 'Sem dado');
+    }
+    $('#ind-mapa-legenda').innerHTML = leg;
+    $$('#ind-mapa-legenda .ind-legenda-btn').forEach(b =>
+      b.addEventListener('click', () => selecionarBaciaNoMapa(state.mapaComite === b.dataset.comite ? null : b.dataset.comite)));
+
+    // Resumo da bacia destacada, com atalho para os indicadores do comitê
+    const resumo = $('#ind-mapa-selecao');
+    const c = sel && state.comites.find(x => x.id === sel);
+    if (!c) {
+      resumo.hidden = true;
+      resumo.innerHTML = '';
+      return;
+    }
+    const daBacia = fc.features.filter(f => (f.properties.comites || []).includes(sel));
+    const compartilhados = daBacia.filter(f => f.properties.comites.length > 1).length;
+    resumo.hidden = false;
+    resumo.innerHTML = `
+      <span><span class="ind-selo" style="background:${c.cor}">${esc(c.sigla)}</span>
+      ${esc(c.curto)}: ${daBacia.length} municípios${compartilhados ? `, dos quais ${compartilhados} também pertencem a outro comitê` : ''}.</span>
+      <span class="ind-mapa-selecao-acoes">
+        <button type="button" class="ind-btn ind-btn-pri" data-acao="ver">Ver indicadores do comitê</button>
+        <button type="button" class="ind-btn" data-acao="limpar">Mostrar todas as bacias</button>
+      </span>`;
+    $('#ind-mapa-selecao [data-acao="ver"]').addEventListener('click', () => {
+      selectComite(sel);
+      mudarVista('comite');
+    });
+    $('#ind-mapa-selecao [data-acao="limpar"]').addEventListener('click', () => selecionarBaciaNoMapa(null));
+  }
+
+  function selecionarBaciaNoMapa(id) {
+    state.mapaComite = id;
+    renderMap();
+    const ativo = id && $(`#ind-mapa-legenda .ind-legenda-btn[data-comite="${id}"]`);
+    if (ativo) ativo.focus();
   }
 
   function setMapMode(modo) {
