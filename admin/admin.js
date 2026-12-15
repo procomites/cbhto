@@ -277,7 +277,8 @@ $$('#abas button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === ab
   /* ---------- aprovações ---------- */
   async function telaAprovacoes() {
     const tela = $('#tela');
-    tela.innerHTML = `<h1>Aprovações</h1><p class="sub">Notícias e documentos enviados por presidentes e secretários, aguardando a sua revisão.</p><div class="cartao" id="lista"><div class="vazio">Carregando…</div></div><div id="pag-pendentes"></div><div id="ag-pendentes"></div><div id="sugestoes"></div>`;
+    tela.innerHTML = `<h1>Aprovações</h1><p class="sub">Notícias e documentos enviados por presidentes e secretários, aguardando a sua revisão.</p><div id="ind-admin"></div><h2 class="sec">Notícias e documentos <span class="leve">aguardando aprovação</span></h2><div class="cartao" id="lista"><div class="vazio">Carregando…</div></div><div id="pag-pendentes"></div><div id="ag-pendentes"></div><div id="sugestoes"></div>`;
+    window.PAINEL_TELAS.indicadoresAdmin($('#ind-admin'));
     window.PAINEL_TELAS.agendaPendentes($('#ag-pendentes'));
     window.PAINEL_TELAS.paginasPendentes($('#pag-pendentes'));
     window.PAINEL_TELAS.sugestoes($('#sugestoes'));
