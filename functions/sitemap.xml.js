@@ -4,7 +4,7 @@
 import { preparar, COMITES } from './_lib.js';
 
 const FIXAS = [['', 'daily', '1.0'], ['cbhto', 'monthly', '0.8'], ['noticias', 'daily', '0.8'], ['documentos', 'weekly', '0.7'],
-  ['galeria', 'weekly', '0.6'], ['contato', 'yearly', '0.4'], ['validar', 'yearly', '0.3'], ['privacidade', 'yearly', '0.2']];
+  ['galeria', 'weekly', '0.6'], ['indicadores', 'monthly', '0.6'], ['contato', 'yearly', '0.4'], ['validar', 'yearly', '0.3'], ['privacidade', 'yearly', '0.2']];
 const xml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const dataOk = d => /^\d{4}-\d{2}-\d{2}/.test(d || '') ? d.slice(0, 10) : '';
 

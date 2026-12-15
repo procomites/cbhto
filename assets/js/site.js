@@ -205,6 +205,7 @@
       <nav class="menu" aria-label="Menu principal">
         ${sub('cbhto', 'CBHTO', `<a href="cbhto.html">Sobre o CBHTO</a><a href="cbhto.html#comite">O que é um comitê de bacia</a><a href="cbhto.html#duvidas">Dúvidas frequentes</a><a href="cbhto.html#apoio">Apoio técnico aos comitês</a>`)}
         ${sub('comite', 'Comitês', COMITES.map(c => `<a href="comite.html?c=${c.id}"><span class="bolinha" style="background:${c.cor}"></span><span class="sigla">${c.sigla}</span>${esc(c.curto)}</a>`).join(''), 'painel-comites')}
+        <a href="indicadores.html" class="${pag === 'indicadores' ? 'ativo' : ''}">Indicadores</a>
         ${sub('documentos', 'Documentos', CATS_GERAIS.map(k => `<a href="documentos.html?cat=${k[0]}">${k[1]}</a>`).join(''))}
         ${sub(['sala', 'validar'], 'Reuniões', `<a href="sala.html">Sala de Reuniões</a><a href="validar.html">Validar assinatura ou documento</a><a href="index.html#agenda-secao">Agenda das reuniões</a>`, 'painel-reunioes')}
         <a href="noticias.html" class="${pag === 'noticias' || pag === 'noticia' ? 'ativo' : ''}">Notícias</a>
@@ -229,7 +230,7 @@
       <div class="logo-rod"><img src="${LOGO_BRANCO}" alt="CBHTO" width="200" height="56"><p>Portal dos Comitês de Bacias Hidrográficas do Estado do Tocantins: gestão participativa das águas com poder público, usuários e sociedade civil.</p>
         <div class="redes">${redes()}</div><a class="btn btn-claro btn-sm" href="contato.html">Fale conosco</a></div>
       <div><h4>CBHTO</h4><ul><li><a href="cbhto.html">Sobre o CBHTO</a></li><li><a href="cbhto.html#comite">O que é um comitê</a></li><li><a href="cbhto.html#duvidas">Dúvidas frequentes</a></li><li><a href="cbhto.html#apoio">Apoio técnico</a></li></ul></div>
-      <div><h4>Comitês</h4><ul>${COMITES.map(c => `<li><a href="comite.html?c=${c.id}">${c.sigla} – ${esc(c.curto)}</a></li>`).join('')}</ul></div>
+      <div><h4>Comitês</h4><ul>${COMITES.map(c => `<li><a href="comite.html?c=${c.id}">${c.sigla} – ${esc(c.curto)}</a></li>`).join('')}<li><a href="indicadores.html">Indicadores das bacias</a></li></ul></div>
       <div><h4>Documentos</h4><ul>${CATS_GERAIS.map(k => `<li><a href="documentos.html?cat=${k[0]}">${k[1]}</a></li>`).join('')}</ul></div>
       <div><h4>Reuniões</h4><ul><li><a href="sala.html">Sala de Reuniões</a></li><li><a href="validar.html">Validar assinatura ou documento</a></li><li><a href="index.html#agenda-secao">Agenda das reuniões</a></li></ul></div>
       <div><h4>Publicações</h4><ul><li><a href="noticias.html">Notícias</a></li><li><a href="galeria.html">Galeria de fotos</a></li><li><a href="contato.html">Fale conosco</a></li></ul></div>
@@ -336,7 +337,7 @@
       const hist = /<img/.test(base) || !c.mapa ? base : `<img src="${esc(c.mapa)}" alt="Área de abrangência | ${esc(c.curto || c.sigla)}">` + base;
       const temImg = /<img/.test(hist);
       sec.innerHTML = `${agendaComite(c.id)}<div class="com-lateral"><div class="texto-rico">${hist}</div>
-        <aside class="ficha"><h3>Ficha do comitê</h3><dl>
+        <aside class="ficha"><h3>Ficha do comitê</h3><p style="margin:0 0 14px;font-weight:600"><a href="indicadores.html?c=${c.id}">Indicadores da bacia</a></p><dl>
           <div><dt>${I.sigla}Sigla</dt><dd>${c.sigla}</dd></div>
           ${c.sede ? `<div><dt>${I.local}Sede</dt><dd>${esc(c.sede)}</dd></div>` : ''}
           ${c.regiao ? `<div><dt>${I.regiao}Região</dt><dd>${esc(c.regiao)}</dd></div>` : ''}

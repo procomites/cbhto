@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indicadores das bacias | CBHTO</title>
+<meta name="description" content="Indicadores de desenvolvimento sustentável (IDSC-BR), IDHM, PIB per capita e despesas municipais em saneamento e gestão ambiental, por comitê de bacia e por município do Tocantins.">
+<meta property="og:title" content="Indicadores das bacias | CBHTO">
+<meta property="og:description" content="Indicadores de desenvolvimento sustentável, desenvolvimento humano, economia e gasto público em saneamento e gestão ambiental, organizados pelos comitês de bacia hidrográfica do Tocantins.">
+<meta property="og:image" content="https://cbhto.org/assets/img/marca/compartilhar.jpg">
+<meta name="theme-color" content="#023971">
+<link rel="icon" href="favicon.ico" sizes="any"><link rel="icon" type="image/png" href="assets/img/marca/favicon-32.png"><link rel="apple-touch-icon" href="assets/img/marca/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="assets/css/site.css">
+<link rel="stylesheet" href="assets/css/temas.css">
+<link rel="stylesheet" href="assets/css/indicadores.css">
+</head>
+<body data-pagina="indicadores">
+<div id="topo"></div>
+<main id="indicadores" class="ind">
+<section class="faixa"><div class="wrap"><div class="trilha"><a href="index.html">Início</a> › Indicadores das bacias</div><h1>Indicadores das bacias</h1><p id="ind-subtitulo">Indicadores municipais de desenvolvimento sustentável, desenvolvimento humano, economia e gasto público em saneamento e gestão ambiental, organizados pelos comitês de bacia hidrográfica do Tocantins.</p></div></section>
+
+<div class="ind-abas-barra"><div class="wrap">
+  <div class="ind-abas" role="tablist" aria-label="Vistas dos indicadores">
+    <button type="button" class="ind-aba" id="ind-tab-geral" data-vista="geral" role="tab" aria-selected="true" aria-controls="ind-vista-geral">Visão geral e mapa</button>
+    <button type="button" class="ind-aba" id="ind-tab-comite" data-vista="comite" role="tab" aria-selected="false" aria-controls="ind-vista-comite" tabindex="-1">Indicadores por comitê</button>
+    <button type="button" class="ind-aba" id="ind-tab-municipios" data-vista="municipios" role="tab" aria-selected="false" aria-controls="ind-vista-municipios" tabindex="-1">Municípios</button>
+  </div>
+</div></div>
+
+<section class="ind-corpo"><div class="wrap">
+  <div class="ind-aviso" id="ind-erro" role="alert" hidden></div>
+
+  <!-- Vista 1: visão geral e mapa -->
+  <div id="ind-vista-geral" class="ind-vista" role="tabpanel" aria-labelledby="ind-tab-geral" tabindex="0">
+    <div class="ind-kpis" id="ind-geral-kpis"><p class="ind-carregando">Carregando os indicadores.</p></div>
+
+    <div class="ind-grade-2">
+      <div class="ind-card">
+        <div class="ind-card-cab">
+          <div>
+            <h2>Mapa dos municípios do Tocantins</h2>
+            <p class="ind-card-sub">Selecione um município no mapa para ver seus indicadores.</p>
+          </div>
+          <div class="ind-modos" role="group" aria-label="Indicador exibido no mapa">
+            <button type="button" class="ind-btn ind-btn-ativo" id="ind-modo-cbh" data-modo="cbh" aria-pressed="true">Comitê</button>
+            <button type="button" class="ind-btn" id="ind-modo-idsc" data-modo="idsc" aria-pressed="false">IDSC-BR</button>
+            <button type="button" class="ind-btn" id="ind-modo-idhm" data-modo="idhm" aria-pressed="false">IDHM</button>
+            <button type="button" class="ind-btn" id="ind-modo-pib" data-modo="pib" aria-pressed="false">PIB per capita</button>
+          </div>
+        </div>
+        <div class="ind-mapa" id="ind-mapa">Carregando o mapa.</div>
+        <div class="ind-legenda" id="ind-mapa-legenda"></div>
+      </div>
+
+      <div class="ind-card">
+        <div class="ind-card-cab">
+          <div>
+            <h2>Comparativo dos 7 comitês de bacia</h2>
+            <p class="ind-card-sub">Médias simples entre os municípios de cada comitê. Selecione uma linha para ver o detalhamento.</p>
+          </div>
+        </div>
+        <div class="ind-tabela-rolagem">
+          <table class="ind-tabela">
+            <thead>
+              <tr>
+                <th scope="col" class="ind-col-comite">Comitê</th>
+                <th scope="col" class="ind-num">Municípios</th>
+                <th scope="col" class="ind-num">IDSC</th>
+                <th scope="col" class="ind-num">IDHM</th>
+                <th scope="col" class="ind-num">PIB per capita</th>
+                <th scope="col" class="ind-num ind-th-quebra"><abbr title="Despesa municipal empenhada nas funções saneamento e gestão ambiental, por habitante (SICONFI 2024)">Saneamento e gestão ambiental</abbr></th>
+              </tr>
+            </thead>
+            <tbody id="ind-geral-comites"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="ind-card">
+      <div class="ind-card-cab">
+        <div>
+          <h2>Média dos 17 ODS no Tocantins</h2>
+          <p class="ind-card-sub" id="ind-geral-ods-sub">Média dos municípios do Tocantins no IDSC-BR.</p>
+        </div>
+      </div>
+      <div class="ind-ods" id="ind-geral-ods"></div>
+    </div>
+  </div>
+
+  <!-- Vista 2: indicadores por comitê -->
+  <div id="ind-vista-comite" class="ind-vista" role="tabpanel" aria-labelledby="ind-tab-comite" tabindex="0" hidden>
+    <div class="ind-pilulas" id="ind-comite-pilulas" role="group" aria-label="Comitê de bacia"></div>
+
+    <div class="ind-card" id="ind-comite-cab"></div>
+    <div class="ind-kpis" id="ind-comite-kpis"></div>
+
+    <div class="ind-card">
+      <div class="ind-card-cab">
+        <div>
+          <h3>Indicadores complementares da bacia</h3>
+          <p class="ind-card-sub">Médias e totais calculados a partir dos municípios do comitê, com dados do Atlas Brasil, do IBGE e do SICONFI.</p>
+        </div>
+      </div>
+      <div class="ind-kpis ind-kpis-suaves" id="ind-comite-extras"></div>
+    </div>
+
+    <div class="ind-grade-2">
+      <div class="ind-card">
+        <div class="ind-card-cab">
+          <div>
+            <h3 id="ind-historico-titulo">Evolução do IDSC-BR</h3>
+            <p class="ind-card-sub">Média da bacia comparada à média do Tocantins.</p>
+          </div>
+        </div>
+        <div id="ind-comite-historico"></div>
+      </div>
+
+      <div class="ind-card">
+        <div class="ind-card-cab">
+          <div>
+            <h3>Municípios da bacia</h3>
+            <p class="ind-card-sub">Selecione um município para ver seus indicadores.</p>
+          </div>
+        </div>
+        <div class="ind-tabela-rolagem ind-tabela-alta">
+          <table class="ind-tabela">
+            <thead>
+              <tr>
+                <th scope="col">Município</th>
+                <th scope="col" class="ind-num">População</th>
+                <th scope="col" class="ind-num">IDSC</th>
+                <th scope="col" class="ind-num">IDHM</th>
+                <th scope="col" class="ind-num">PIB per capita</th>
+                <th scope="col">Nível</th>
+              </tr>
+            </thead>
+            <tbody id="ind-comite-municipios"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="ind-card">
+      <div class="ind-card-cab">
+        <div>
+          <h3>Desempenho da bacia nos 17 ODS</h3>
+          <p class="ind-card-sub">A linha vertical escura marca a média do Tocantins em cada ODS. A última coluna mostra a diferença entre a bacia e o estado.</p>
+        </div>
+      </div>
+      <div class="ind-ods" id="ind-comite-ods"></div>
+    </div>
+
+    <div class="ind-card">
+      <div class="ind-card-cab">
+        <div>
+          <h3>Indicadores do IDSC-BR na bacia</h3>
+          <p class="ind-card-sub">Nota média (0–100), valor médio e número de municípios do comitê em cada faixa de status: verde, amarelo, laranja e vermelho.</p>
+        </div>
+      </div>
+      <div class="ind-filtros">
+        <input type="search" id="ind-busca-indicador" placeholder="Filtrar por nome do indicador ou fonte (ex.: esgoto, IBGE)" aria-label="Filtrar indicadores por nome ou fonte">
+        <select id="ind-filtro-ods" aria-label="Filtrar indicadores por ODS">
+          <option value="">Todos os ODS</option>
+        </select>
+      </div>
+      <div class="ind-tabela-rolagem">
+        <table class="ind-tabela">
+          <thead>
+            <tr>
+              <th scope="col">ODS</th>
+              <th scope="col">Indicador</th>
+              <th scope="col" class="ind-num">Nota média</th>
+              <th scope="col" class="ind-num">Valor médio</th>
+              <th scope="col">Distribuição na bacia</th>
+              <th scope="col">Fonte</th>
+            </tr>
+          </thead>
+          <tbody id="ind-comite-indicadores"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vista 3: municípios -->
+  <div id="ind-vista-municipios" class="ind-vista" role="tabpanel" aria-labelledby="ind-tab-municipios" tabindex="0" hidden>
+    <div class="ind-card">
+      <div class="ind-card-cab">
+        <div>
+          <h2>Municípios do Tocantins</h2>
+          <p class="ind-card-sub">Filtre por comitê ou busque pelo nome ou código IBGE. Selecione uma linha para ver os indicadores do município.</p>
+        </div>
+        <span class="ind-contagem" id="ind-municipios-total" aria-live="polite"></span>
+      </div>
+      <div class="ind-filtros">
+        <input type="search" id="ind-busca-municipio" placeholder="Buscar por nome ou código IBGE" aria-label="Buscar município por nome ou código IBGE">
+        <select id="ind-filtro-comite" aria-label="Filtrar municípios por comitê">
+          <option value="">Todos os municípios do Tocantins</option>
+          <option value="__sem__">Sem comitê de bacia instalado</option>
+        </select>
+      </div>
+      <div class="ind-tabela-rolagem">
+        <table class="ind-tabela">
+          <thead>
+            <tr>
+              <th scope="col"><abbr title="Posição do município no IDSC-BR entre os municípios do Tocantins">Posição no estado</abbr></th>
+              <th scope="col">Município</th>
+              <th scope="col" class="ind-num">População</th>
+              <th scope="col" class="ind-num" id="ind-col-idsc">IDSC</th>
+              <th scope="col" class="ind-num">IDHM</th>
+              <th scope="col" class="ind-num">PIB per capita</th>
+              <th scope="col" class="ind-num ind-th-quebra"><abbr title="Despesa municipal empenhada nas funções saneamento e gestão ambiental, por habitante (SICONFI 2024)">Saneamento e gestão ambiental (R$/hab)</abbr></th>
+              <th scope="col">Comitês</th>
+              <th scope="col">Nível</th>
+            </tr>
+          </thead>
+          <tbody id="ind-municipios"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="secao cinza ind-fontes" id="fontes" aria-labelledby="ind-fontes-titulo"><div class="wrap">
+  <div class="cab-secao"><div><h2 id="ind-fontes-titulo">Fontes e metodologia</h2></div></div>
+  <div class="ind-fontes-grade">
+    <div>
+      <h3>Fontes dos dados</h3>
+      <ul class="ind-fontes-lista">
+        <li><a href="cbhto.html">CBHTO</a>: comitês de bacia e municípios integrantes.</li>
+        <li><a href="https://idsc.cidadessustentaveis.org.br" target="_blank" rel="noopener">IDSC-BR</a>: Índice de Desenvolvimento Sustentável das Cidades, edição <span id="ind-fonte-edicao">2026</span>, com série desde <span id="ind-fonte-inicio">2015</span>.</li>
+        <li><a href="https://www.ipeadata.gov.br" target="_blank" rel="noopener">Atlas Brasil, via Ipeadata</a>: IDHM, Gini e esperança de vida (Censo 2010).</li>
+        <li><a href="https://servicodados.ibge.gov.br" target="_blank" rel="noopener">IBGE</a>: PIB per capita (2023), população estimada (2026), área territorial (última medição publicada), escolarização de 6 a 14 anos (Censo 2022), salário médio (2021) e mortalidade infantil (último ano disponível para cada município).</li>
+        <li><a href="https://siconfi.tesouro.gov.br" target="_blank" rel="noopener">SICONFI, Tesouro Nacional</a>: despesas municipais empenhadas em 2024 nas funções 17 (Saneamento) e 18 (Gestão Ambiental).</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Nota metodológica</h3>
+      <p>As médias por bacia são médias simples entre os municípios do comitê. A média ponderada usa a população de cada município como peso. Municípios que pertencem a mais de um comitê entram no cálculo de cada um deles. <span id="ind-cobertura-siconfi"></span></p>
+      <p>Valores não disponíveis aparecem como n/d. Os dados de cada comitê podem ser baixados em CSV na vista Indicadores por comitê.</p>
+      <p id="ind-atualizado"></p>
+    </div>
+  </div>
+</div></section>
+
+<!-- Ficha do município -->
+<div class="ind-modal-fundo" id="ind-modal" hidden>
+  <div class="ind-modal" role="dialog" aria-modal="true" aria-labelledby="ind-modal-titulo" aria-describedby="ind-modal-sub">
+    <div class="ind-modal-cab">
+      <div>
+        <h2 id="ind-modal-titulo">Município</h2>
+        <p id="ind-modal-sub"></p>
+      </div>
+      <button type="button" class="ind-modal-fechar" id="ind-modal-fechar" aria-label="Fechar a ficha do município"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="ind-modal-corpo" id="ind-modal-corpo"></div>
+  </div>
+</div>
+
+<div class="ind-dica" id="ind-dica" aria-hidden="true"></div>
+</main>
+<div id="rodape"></div>
+<script src="assets/js/dados.js"></script>
+<script src="assets/js/aparencia.js"></script>
+<script src="assets/js/site.js"></script>
+<script src="assets/js/indicadores.js"></script>
+</body>
+</html>

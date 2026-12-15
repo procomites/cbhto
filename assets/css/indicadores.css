@@ -1,0 +1,172 @@
+/* ==========================================================================
+   CBHTO: página Indicadores das bacias (indicadores.html)
+   Todas as regras ficam sob main.ind e usam o prefixo ind- para não colidir
+   com as classes do site (.card, .btn, .chip, .wrap, .filtros etc.).
+   Cores e fontes vêm das variáveis de site.css.
+   ========================================================================== */
+
+/* ---------- abas ---------- */
+.ind .ind-abas-barra{background:#fff;border-bottom:1px solid var(--borda);position:sticky;top:78px;z-index:20}
+.ind .ind-abas{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.ind .ind-abas::-webkit-scrollbar{display:none}
+.ind .ind-aba{padding:16px 16px 13px;color:var(--cinza);background:none;border:0;border-bottom:3px solid transparent;font-weight:500;font-size:.9375rem;white-space:nowrap}
+.ind .ind-aba:hover{color:var(--azul)}
+.ind .ind-aba.ind-aba-ativa{color:var(--marinho);border-bottom-color:var(--azul);font-weight:600}
+.ind .ind-aba:focus-visible{outline-offset:-3px}
+
+/* ---------- corpo e cartões ---------- */
+.ind .ind-corpo{padding:36px 0 56px;background:var(--fundo)}
+.ind .ind-vista:focus{outline:none}
+.ind .ind-vista:focus-visible{outline:3px solid var(--amarelo);outline-offset:6px;border-radius:4px}
+.ind .ind-card{background:#fff;border:1px solid var(--borda);border-radius:var(--raio);padding:22px;box-shadow:var(--sombra);margin-bottom:20px;min-width:0}
+.ind .ind-card-cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:16px}
+.ind .ind-card-cab>div{min-width:0}
+.ind .ind-card-cab h2,.ind .ind-card-cab h3{margin:0;font-size:1.125rem}
+.ind .ind-card-sub{font-size:.9375rem;color:var(--cinza);margin:4px 0 0;max-width:70ch}
+.ind .ind-grade-2{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;margin-bottom:0}
+.ind .ind-grade-2>.ind-card{margin-bottom:20px}
+.ind #ind-vista-geral .ind-grade-2{grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr)}
+.ind .ind-carregando,.ind .ind-pequeno{color:var(--cinza);font-size:.875rem}
+.ind .ind-pequeno{margin-top:2px}
+.ind .ind-erro-texto{color:#b42318;margin:0}
+.ind .ind-aviso{background:#fff8e4;border:1px solid #f3dc9b;border-radius:12px;padding:16px 20px;color:#6a5310;margin-bottom:20px}
+.ind .ind-aviso[hidden]{display:none}
+
+/* ---------- indicadores em destaque ---------- */
+.ind .ind-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:20px}
+.ind .ind-kpi{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:16px 18px;box-shadow:var(--sombra);min-width:0}
+.ind .ind-kpis-suaves{margin-bottom:0}
+.ind .ind-kpis-suaves .ind-kpi{background:var(--fundo);box-shadow:none}
+.ind .ind-kpi-rotulo{font-size:.8125rem;text-transform:uppercase;letter-spacing:.05em;color:var(--cinza);font-weight:600}
+.ind .ind-kpi-valor{font-family:var(--f-titulo);font-size:1.75rem;font-weight:700;margin:4px 0 2px;color:var(--marinho);font-variant-numeric:tabular-nums;line-height:1.25;overflow-wrap:anywhere}
+.ind .ind-kpi-valor-m{font-size:1.4rem}
+.ind .ind-kpi-sub{font-size:.875rem;color:var(--cinza)}
+.ind .ind-kpi-duplo{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-weight:600;line-height:1.4}
+.ind .ind-unidade{font-family:var(--f-texto);font-size:.875rem;font-weight:500;color:var(--cinza)}
+.ind .ind-mais{color:#15803d;font-weight:600}
+.ind .ind-menos{color:#b91c1c;font-weight:600}
+
+/* ---------- botões, pílulas e selos ---------- */
+.ind .ind-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:999px;border:2px solid var(--azul);background:#fff;color:var(--azul);font-weight:600;font-size:.875rem;text-decoration:none;white-space:nowrap;transition:.2s}
+.ind .ind-btn:hover{background:#e8f2fc;color:var(--azul)}
+.ind .ind-btn.ind-btn-ativo,.ind .ind-btn.ind-btn-pri{background:var(--azul);color:#fff}
+.ind .ind-btn.ind-btn-ativo:hover,.ind .ind-btn.ind-btn-pri:hover{background:var(--azul-2);border-color:var(--azul-2);color:#fff}
+.ind .ind-modos,.ind .ind-acoes{display:flex;gap:6px;flex-wrap:wrap}
+.ind .ind-pilulas{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.ind .ind-pilula{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;border:2px solid var(--borda);background:#fff;color:var(--marinho);font-weight:600;font-size:.875rem;transition:.2s}
+.ind .ind-pilula:hover{border-color:var(--azul)}
+.ind .ind-pilula.ind-pilula-ativa{background:var(--marinho);border-color:var(--marinho);color:#fff}
+.ind .ind-bolinha{width:11px;height:11px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px rgba(255,255,255,.8)}
+.ind .ind-selo{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.8125rem;font-weight:600;color:#fff;white-space:nowrap;line-height:1.5;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.ind .ind-selo-g{font-size:.875rem;padding:3px 12px}
+.ind .ind-etiquetas{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ind .ind-etiqueta{display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid var(--borda);color:var(--cinza);font-size:.8125rem;background:#fff}
+.ind .ind-comite-nome{margin:10px 0 0;font-size:clamp(1.2rem,2.2vw,1.5rem)}
+.ind .ind-comite-texto{color:var(--cinza);margin:0;max-width:80ch}
+
+/* ---------- tabelas ---------- */
+.ind .ind-tabela-rolagem{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ind .ind-tabela-alta{max-height:380px;overflow-y:auto}
+.ind .ind-tabela{width:100%;border-collapse:collapse;font-size:.9375rem}
+.ind .ind-tabela th{text-align:left;background:var(--fundo);padding:10px 12px;color:var(--marinho);font-weight:600;font-size:.875rem;white-space:nowrap;position:sticky;top:0;z-index:1}
+.ind .ind-tabela td{padding:10px 12px;border-bottom:1px solid var(--borda);vertical-align:middle}
+.ind .ind-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ind .ind-tabela th.ind-num{text-align:right}
+.ind .ind-tabela th.ind-th-quebra{white-space:normal;min-width:8.5rem}
+.ind .ind-tabela .ind-col-comite{min-width:10rem}
+.ind .ind-clicavel{cursor:pointer}
+.ind .ind-clicavel:hover{background:#eef5fc}
+.ind .ind-clicavel:focus-visible{outline:3px solid var(--amarelo);outline-offset:-3px;background:#eef5fc}
+.ind .ind-vazio{text-align:center;color:var(--cinza);padding:24px 12px}
+.ind abbr[title]{text-decoration:none;cursor:help;border-bottom:1px dotted currentColor}
+.ind .ind-status{display:flex;height:10px;width:110px;border-radius:999px;overflow:hidden;background:var(--borda)}
+
+/* ---------- filtros ---------- */
+.ind .ind-filtros{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.ind .ind-filtros input,.ind .ind-filtros select{padding:10px 16px;border:1px solid var(--borda);border-radius:999px;font:inherit;font-size:.9375rem;background:#fff;color:var(--texto);min-width:0;max-width:100%}
+.ind .ind-filtros input{flex:1;min-width:220px}
+.ind .ind-contagem{color:var(--cinza);font-size:.875rem}
+
+/* ---------- mapa ---------- */
+.ind .ind-mapa{position:relative;width:100%;min-height:460px;display:flex;align-items:center;justify-content:center;background:var(--fundo);border-radius:12px;border:1px solid var(--borda);overflow:hidden;color:var(--cinza)}
+.ind .ind-mapa svg{width:100%;height:480px;display:block}
+.ind .ind-mapa-mun{stroke:#fff;stroke-width:.6;cursor:pointer;transition:opacity .12s ease,stroke-width .12s ease}
+.ind .ind-mapa-mun:hover{stroke:var(--marinho);stroke-width:1.5;opacity:.92}
+.ind .ind-mapa-mun:focus{outline:none}
+.ind .ind-mapa-mun:focus-visible{stroke:var(--marinho);stroke-width:2.5}
+.ind .ind-legenda{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:12px;font-size:.875rem;color:var(--cinza)}
+.ind .ind-legenda-item{display:inline-flex;align-items:center;gap:6px}
+.ind .ind-legenda-item i{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.ind .ind-grafico{width:100%;height:auto;display:block}
+.ind .ind-dica{position:fixed;pointer-events:none;z-index:90;background:rgba(2,57,113,.96);color:#fff;padding:9px 12px;border-radius:10px;font-size:.875rem;line-height:1.45;box-shadow:var(--sombra-2);max-width:280px;display:none}
+.ind .ind-dica.ind-dica-on{display:block}
+
+/* ---------- barras dos ODS ---------- */
+.ind .ind-ods{display:flex;flex-direction:column;gap:8px}
+.ind .ind-ods-linha{display:grid;grid-template-columns:62px minmax(120px,210px) 1fr 54px;align-items:center;gap:10px;font-size:.9375rem}
+.ind .ind-ods-linha-dif{grid-template-columns:62px minmax(120px,210px) 1fr 54px 54px}
+.ind .ind-ods-num{color:#fff;font-weight:700;text-align:center;border-radius:6px;padding:3px 0;font-size:.8125rem;white-space:nowrap}
+.ind .ind-ods-nome{min-width:0}
+.ind .ind-ods-trilho{position:relative;height:14px;background:var(--borda);border-radius:999px}
+.ind .ind-ods-barra{height:100%;border-radius:999px;transition:width .3s ease}
+.ind .ind-ods-ref{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--marinho)}
+.ind .ind-ods-dif{font-size:.875rem}
+
+/* ---------- ficha do município ---------- */
+.ind .ind-modal-fundo{position:fixed;inset:0;background:rgba(3,20,40,.62);z-index:110;display:flex;align-items:center;justify-content:center;padding:16px}
+.ind .ind-modal-fundo[hidden]{display:none}
+.ind .ind-modal{background:#fff;width:100%;max-width:1020px;max-height:90vh;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:var(--sombra-2)}
+.ind .ind-modal-cab{padding:16px 20px;background:linear-gradient(90deg,var(--marinho) 0%,var(--azul) 100%);color:#fff;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.ind .ind-modal-cab h2{margin:0;color:#fff;font-size:1.25rem}
+.ind .ind-modal-cab p{margin:4px 0 0;color:#cfe0f3;font-size:.875rem}
+.ind .ind-modal-fechar{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;padding:0}
+.ind .ind-modal-fechar:hover{background:rgba(255,255,255,.3)}
+.ind .ind-modal-fechar svg{width:20px;height:20px}
+.ind .ind-modal-corpo{padding:20px;overflow-y:auto}
+.ind .ind-modal-subtitulo{font-size:1.0625rem;margin:8px 0 12px}
+.ind .ind-ods-cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;margin-bottom:20px}
+.ind .ind-ods-cartao{border:1px solid var(--borda);border-radius:10px;padding:8px 10px;background:var(--fundo)}
+.ind .ind-ods-cartao-topo{display:flex;justify-content:space-between;align-items:center;gap:8px}
+body.ind-sem-rolagem{overflow:hidden}
+
+/* ---------- fontes e metodologia ---------- */
+.ind .ind-fontes{padding:56px 0}
+.ind .ind-fontes .cab-secao{margin-bottom:20px}
+.ind .ind-fontes-grade{display:grid;grid-template-columns:1.3fr 1fr;gap:32px}
+.ind .ind-fontes h3{font-size:1.0625rem}
+.ind .ind-fontes-lista{margin:0;padding-left:20px}
+.ind .ind-fontes-lista li{margin-bottom:8px}
+.ind .ind-fontes a{font-weight:600}
+
+/* ---------- responsivo ---------- */
+@media (max-width:1020px){
+  .ind .ind-abas-barra{top:66px}
+  .ind .ind-grade-2,.ind #ind-vista-geral .ind-grade-2,.ind .ind-fontes-grade{grid-template-columns:1fr}
+  .ind .ind-fontes-grade{gap:8px}
+}
+@media (max-width:720px){
+  .ind .ind-corpo{padding:24px 0 40px}
+  .ind .ind-card{padding:16px}
+  .ind .ind-ods-linha,.ind .ind-ods-linha-dif{grid-template-columns:56px 1fr 48px;gap:6px 10px}
+  .ind .ind-ods-nome{grid-column:2/-1}
+  .ind .ind-ods-trilho{grid-column:1/3}
+  .ind .ind-ods-linha-dif .ind-ods-dif{grid-column:2/-1;text-align:left}
+  .ind .ind-ods-linha-dif .ind-ods-dif::before{content:"Diferença para o Tocantins: ";color:var(--cinza)}
+  .ind .ind-mapa{min-height:0}
+  .ind .ind-mapa svg{height:auto;aspect-ratio:440/560;max-height:70vh}
+  .ind .ind-kpis{grid-template-columns:1fr 1fr}
+  .ind .ind-kpi-valor{font-size:1.4rem}
+  .ind .ind-kpi-valor-m{font-size:1.2rem}
+}
+@media (max-width:480px){
+  .ind .ind-kpis{grid-template-columns:1fr}
+  .ind .ind-abas{gap:0}
+  .ind .ind-aba{flex:1 1 0;min-width:0;white-space:normal;text-align:center;line-height:1.25;padding:12px 6px 9px;font-size:.875rem}
+  .ind .ind-filtros input{min-width:0;flex-basis:100%}
+  .ind .ind-filtros select{width:100%}
+  .ind .ind-modal-fundo{padding:0}
+  .ind .ind-modal{max-height:100%;height:100%;border-radius:0}
+  .ind .ind-tabela{font-size:.875rem}
+  .ind .ind-tabela th,.ind .ind-tabela td{padding:8px}
+  .ind .ind-btn{padding:9px 14px}
+}
