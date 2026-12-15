@@ -1,0 +1,49 @@
+# Busca de novo os indicadores das bacias (IDSC-BR, IDHM, IBGE e SICONFI) e publica
+# em assets/dados/indicadores quando há dados novos. Roda todo dia 5 e quando o
+# administrador usa o botão "Atualizar dados agora" no painel (aba Aprovações).
+name: Atualizar indicadores das bacias
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 9 5 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: atualizar-indicadores
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Preparar o Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Buscar, validar e gerar os dados
+        env:
+          CACHE_INDICADORES: ${{ runner.temp }}/cbhto-indicadores-cache.json
+        run: node ferramentas/indicadores/atualizar.js
+
+      - name: Publicar se houver dados novos
+        run: |
+          if [ -z "$(git status --porcelain assets/dados/indicadores)" ]; then
+            echo "Sem mudanças nos dados. Nada a publicar."
+            exit 0
+          fi
+          git config user.name "Procomitês"
+          git config user.email "procomites@gmail.com"
+          git add -A assets/dados/indicadores
+          git commit -m "Indicadores: dados atualizados em $(TZ=America/Araguaina date +%Y-%m-%d)"
+          git pull --rebase origin main
+          git push origin HEAD:main
