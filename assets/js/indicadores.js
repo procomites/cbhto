@@ -112,7 +112,7 @@
   const esconderDica = () => dica.classList.remove('ind-dica-on');
 
   async function lerJson(arquivo) {
-    const res = await fetch(DADOS + arquivo);
+    const res = await fetch(DADOS + arquivo, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`HTTP ${res.status} em ${arquivo}`);
     return res.json();
   }
